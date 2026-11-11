@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "NcerLauncher (Package)": {
+      "commandName": "MsixPackage"
+    },
+    "NcerLauncher (Unpackaged)": {
+      "commandName": "Project"
+    }
+  }
+}

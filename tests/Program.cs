@@ -1,0 +1,76 @@
+using NcerLauncher.Core;
+using System.Diagnostics;
+using NcerLauncher.Services;
+using System.Runtime.InteropServices;
+
+int passed = 0;
+void Check(bool condition, string description) { if (!condition) throw new Exception(description); Console.WriteLine("PASS " + description); passed++; }
+DirectoryTests.Run(Check);
+var state = new LauncherState();
+var layout = new LayoutService(state);
+layout.Reconcile(["a", "b", "c"]);
+Check(state.Order.SequenceEqual(["a", "b", "c"]), "Initial ordering");
+layout.Move("c", "a"); layout.Reconcile(["a", "b", "c", "d"]);
+Check(state.Order.SequenceEqual(["c", "a", "b", "d"]), "Refresh preserves ordering and appends new entries");
+var folder = layout.Group("a", "b")!;
+Check(state.Folders.Single().Children.SequenceEqual(["b", "a"]) && !state.Order.Contains("a"), "Grouping removes duplicate root entries");
+layout.MoveToFolder("c", folder); layout.Move("a");
+Check(state.Folders.Single().Children.SequenceEqual(["b", "c"]) && state.Order.Contains("a"), "Move in and out of folder");
+layout.Move("c"); Check(state.Folders.Single().Children.Count == 1, "Single-item folder survives");
+layout.Move("b"); Check(state.Folders.Count == 0 && !state.Order.Contains(folder), "Empty folder removed");
+var fresh = new FolderEntry(); state.Folders.Add(fresh); state.Order.Add(fresh.Id); layout.MoveToFolder("a", fresh.Id);
+Check(state.Folders.Contains(fresh) && fresh.Children.Contains("a"), "New empty target survives first insertion");
+layout.Reconcile(["b", "c", "d"]);
+Check(state.Folders.Count == 0 && !state.Order.Contains("a"), "Removed applications reconciled");
+Check(AppIdentity.File("C:/test.exe", "--one") != AppIdentity.File("C:/test.exe", "--two"), "Shortcut arguments distinguish identities");
+Check(AppIdentity.File("C:/test.exe", "--name ABC") != AppIdentity.File("C:/test.exe", "--name abc") && AppIdentity.File("C:/TEST.exe") == AppIdentity.File("c:/test.exe"), "Case-sensitive arguments and case-insensitive executable paths");
+var search = new SearchService();
+var apps = new[] { new AppEntry("a", "记事本", "a"), new AppEntry("b", "Notepad", "b"), new AppEntry("c", "Notepad++", "c") };
+state = new(); search.Rebuild(apps, state);
+Check(search.Search("记事").Single().Id == "a", "Chinese substring search");
+Check(search.Search("jishiben").Single().Id == "a" && search.Search("jsb").Single().Id == "a", "Pinyin and initials search");
+Check(search.Search("notepad").Select(a => a.Id).SequenceEqual(["b", "c"]), "Exact match precedes prefix");
+state.Hidden.Add("b"); state.Aliases["c"] = "编辑器"; search.Rebuild(apps, state);
+Check(search.Search("notepad").Count == 0 && search.Search("bianjiqi").Single().Id == "c", "Hidden applications and aliases");
+Check(search.Search("unmatched").Count == 0 && search.Search(" ").Count == 0, "Empty and no-result search");
+string temp = Path.Combine(Path.GetTempPath(), "NcerLauncher-tests-" + Guid.NewGuid().ToString("N"));
+try
+{
+    var store = new StateStore(temp); store.Save(state); state.IconSize = 88; store.Save(state);
+    Check(store.Load().IconSize == 88 && store.Load().Hidden.Contains("b"), "Settings round trip");
+    File.WriteAllText(Path.Combine(temp, "settings.json"), "broken");
+    Check(store.Load().IconSize == 72 && store.RecoveryMessage is not null, "Corrupt configuration recovers previous backup");
+    store.Save(store.Load()); Check(store.Load().IconSize == 72, "Recovery save remains valid");
+}
+finally { Directory.Delete(temp, true); }
+var many = Enumerable.Range(0, 500).Select(i => new AppEntry(i.ToString(), "测试应用 " + i, "app" + i)).ToList();
+search.Rebuild(many, new()); var timer = Stopwatch.StartNew();
+for (int i = 0; i < 100; i++) search.Search("csyy"); timer.Stop();
+Console.WriteLine($"500-app search: {timer.Elapsed.TotalMilliseconds / 100:F3} ms average (100 runs)");
+Check(timer.Elapsed.TotalMilliseconds / 100 < 100, "500-app search under 100 ms");
+if (args.Contains("--integration"))
+{
+    var catalog = new AppCatalog(); var installed = await catalog.EnumerateAsync();
+    Check(installed.Count > 0 && installed.Select(a => a.Id).Distinct().Count() == installed.Count, "Shell catalog returns unique applications");
+    bool failed = false;
+    try { catalog.Launch(new AppEntry("missing", "Missing", Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".exe"), "File")); }
+    catch (FileNotFoundException) { failed = true; }
+    Check(failed, "Missing executable fails without launching");
+    string link = Path.Combine(Path.GetTempPath(), "NcerLauncher-test-" + Guid.NewGuid() + ".lnk");
+    try
+    {
+        await Sta.Run(() =>
+        {
+            dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;
+            dynamic shortcut = shell.CreateShortcut(link);
+            try { shortcut.TargetPath = Environment.ProcessPath; shortcut.Arguments = "--name ABC"; shortcut.Save(); }
+            finally { Marshal.FinalReleaseComObject(shortcut); Marshal.FinalReleaseComObject(shell); }
+            return true;
+        });
+        var manual = await AppCatalog.DescribeManualAsync(link);
+        Check(manual.Id == AppIdentity.File(Environment.ProcessPath!, "--name ABC") && manual.Target == link, "Manual shortcut preserves launch arguments and canonical identity");
+    }
+    finally { File.Delete(link); }
+    Console.WriteLine($"Shell catalog: {installed.Count} applications");
+}
+Console.WriteLine($"{passed} checks passed.");

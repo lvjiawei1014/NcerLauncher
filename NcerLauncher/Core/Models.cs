@@ -1,0 +1,49 @@
+using System.Text.Json.Serialization;
+
+namespace NcerLauncher.Core;
+
+public sealed record AppSource(string Kind, string ShortcutPath, string[] DirectorySegments);
+
+public sealed record AppEntry(string Id, string Name, string Target, string Kind = "Shell", string? Location = null)
+{
+    public string IconKey => Id;
+    public List<AppSource> Sources { get; init; } = [];
+    [JsonIgnore] public AppSource? PreferredSource => Sources.Where(s => s.Kind is "UserStartMenu" or "CommonStartMenu")
+        .OrderBy(s => s.Kind == "UserStartMenu" ? 0 : 1).ThenBy(s => s.ShortcutPath, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
+}
+
+public sealed class FolderEntry
+{
+    public string Id { get; set; } = "folder:" + Guid.NewGuid().ToString("N");
+    public string Name { get; set; } = "新建文件夹";
+    public List<string> Children { get; set; } = [];
+    public string? ParentId { get; set; }
+    public string? SourcePath { get; set; }
+}
+
+public sealed class LauncherState
+{
+    public int Version { get; set; } = 1;
+    public bool SourceLayoutInitialized { get; set; }
+    public Dictionary<string, string?> PlacementOverrides { get; set; } = [];
+    public List<string> Order { get; set; } = [];
+    public List<FolderEntry> Folders { get; set; } = [];
+    public HashSet<string> Hidden { get; set; } = [];
+    public Dictionary<string, string> Aliases { get; set; } = [];
+    public List<AppEntry> ManualApps { get; set; } = [];
+    public string Theme { get; set; } = "Default";
+    public int IconSize { get; set; } = 72;
+    public uint HotkeyModifiers { get; set; } = 3;
+    public uint HotkeyKey { get; set; } = 32;
+    public bool StartWithWindows { get; set; }
+}
+
+public interface IAppCatalog { Task<IReadOnlyList<AppEntry>> EnumerateAsync(); }
+public interface IAppLauncher { void Launch(AppEntry app); }
+public interface IStateStore { LauncherState Load(); void Save(LauncherState state); }
+
+public static class AppIdentity
+{
+    public static string Hash(string text) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))[..32];
+    public static string File(string target, string arguments = "") => Hash(System.IO.Path.GetFullPath(Environment.ExpandEnvironmentVariables(target)).ToUpperInvariant() + "\0" + arguments);
+}

@@ -1,0 +1,92 @@
+using Microsoft.UI;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.Win32;
+using NcerLauncher.Services;
+using WinRT.Interop;
+
+namespace NcerLauncher;
+public sealed class SettingsWindow : Window
+{
+    private readonly MainWindow owner;
+    private readonly StackPanel body = new() { Spacing = 20, Margin = new Thickness(32), MaxWidth = 720, HorizontalAlignment = HorizontalAlignment.Stretch };
+    private readonly NavigationView navigation = new() { PaneDisplayMode = NavigationViewPaneDisplayMode.Left, IsBackButtonVisible = NavigationViewBackButtonVisible.Collapsed, IsSettingsVisible = false, OpenPaneLength = 180 };
+    private readonly TextBlock notice = new() { TextWrapping = TextWrapping.Wrap, FontSize = 13, Opacity = .7 };
+    public SettingsWindow(MainWindow main)
+    {
+        owner = main; Title = "NcerLauncher · 设置";
+        SystemBackdrop = new MicaBackdrop();
+        var work = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
+        double scale = Native.GetDpiForWindow(WindowNative.GetWindowHandle(this)) / 96.0;
+        int width = Math.Min((int)(900 * scale), work.Width - 48), height = Math.Min((int)(680 * scale), work.Height - 48);
+        AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(work.X + (work.Width - width) / 2, work.Y + (work.Height - height) / 2, width, height));
+        AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
+        foreach (var (title, glyph) in new[] { ("常规", Symbol.Setting), ("外观", Symbol.Pictures), ("应用管理", Symbol.AllApps) }) navigation.MenuItems.Add(new NavigationViewItem { Content = title, Icon = new SymbolIcon(glyph) });
+        navigation.Content = new ScrollViewer { Content = body };
+        navigation.SelectionChanged += (_, _) => Render(); Content = navigation; navigation.SelectedItem = navigation.MenuItems[0];
+        owner.VM.Changed += OnChanged;
+        Closed += (_, _) => owner.VM.Changed -= OnChanged;
+    }
+    private void OnChanged() { if (navigation.SelectedItem == navigation.MenuItems[2]) Render(); }
+    private void Heading(string title, string description) { body.Children.Add(new TextBlock { Text = title, FontSize = 28, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold }); body.Children.Add(new TextBlock { Text = description, TextWrapping = TextWrapping.Wrap, Opacity = .65 }); }
+    private static Button Button(string text, Action action) { var b = new Button { Content = text }; b.Click += (_, _) => action(); return b; }
+    private void Render()
+    {
+        body.Children.Clear(); body.RequestedTheme = owner.VM.State.Theme switch { "Light" => ElementTheme.Light, "Dark" => ElementTheme.Dark, _ => ElementTheme.Default };
+        if (navigation.SelectedItem == navigation.MenuItems[0])
+        {
+            Heading("常规", "随时打开你的应用，保持桌面简洁。");
+            var startup = new ToggleSwitch { Header = "登录 Windows 时启动", IsOn = owner.VM.State.StartWithWindows };
+            startup.Toggled += (_, _) =>
+            {
+                try { using var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"); if (startup.IsOn) key.SetValue("NcerLauncher", "\"" + Environment.ProcessPath + "\" --background"); else key.DeleteValue("NcerLauncher", false); owner.VM.State.StartWithWindows = startup.IsOn; owner.VM.Save(); }
+                catch (Exception ex) { notice.Text = "无法修改开机启动：" + ex.Message; }
+            };
+            body.Children.Add(startup);
+            body.Children.Add(new TextBlock { Text = "呼出快捷键", FontSize = 17 });
+            var modifiers = new ComboBox { Header = "组合键", ItemsSource = new[] { "Ctrl + Alt", "Ctrl + Shift", "Alt + Shift" }, SelectedIndex = owner.VM.State.HotkeyModifiers == 6 ? 1 : owner.VM.State.HotkeyModifiers == 5 ? 2 : 0, Width = 220 };
+            var keys = new[] { "Space" }.Concat(Enumerable.Range(1, 11).Select(i => "F" + i)).Concat(Enumerable.Range('A', 26).Select(i => ((char)i).ToString())).ToList();
+            string current = owner.VM.State.HotkeyKey == 32 ? "Space" : owner.VM.State.HotkeyKey >= 112 ? "F" + (owner.VM.State.HotkeyKey - 111) : ((char)owner.VM.State.HotkeyKey).ToString();
+            var keyChoice = new ComboBox { Header = "按键", ItemsSource = keys, SelectedItem = current, Width = 220 };
+            body.Children.Add(modifiers); body.Children.Add(keyChoice);
+            body.Children.Add(Button("保存快捷键", () =>
+            {
+                var oldModifiers = owner.VM.State.HotkeyModifiers; var oldKey = owner.VM.State.HotkeyKey;
+                string value = (string)(keyChoice.SelectedItem ?? "Space");
+                owner.VM.State.HotkeyModifiers = modifiers.SelectedIndex == 1 ? 6u : modifiers.SelectedIndex == 2 ? 5u : 3u;
+                owner.VM.State.HotkeyKey = value == "Space" ? 32u : value.Length > 1 && value.StartsWith('F') ? 111u + uint.Parse(value[1..]) : value[0];
+                if (owner.ApplyHotkey()) { owner.VM.Save(); notice.Text = "快捷键已保存。"; }
+                else { owner.VM.State.HotkeyModifiers = oldModifiers; owner.VM.State.HotkeyKey = oldKey; owner.ApplyHotkey(); notice.Text = "该快捷键已被占用，已恢复之前的设置。"; }
+            }));
+            body.Children.Add(new TextBlock { Text = "启动器会常驻托盘。按 Esc 或点击空白处收起。", TextWrapping = TextWrapping.Wrap, Opacity = .65 });
+        }
+        else if (navigation.SelectedItem == navigation.MenuItems[1])
+        {
+            Heading("外观", "经典启动台布局，适应你的桌面。");
+            var theme = new ComboBox { Header = "主题", ItemsSource = new[] { "跟随系统", "浅色", "深色" }, SelectedIndex = owner.VM.State.Theme == "Light" ? 1 : owner.VM.State.Theme == "Dark" ? 2 : 0, Width = 220 };
+            theme.SelectionChanged += (_, _) => { owner.VM.State.Theme = theme.SelectedIndex == 1 ? "Light" : theme.SelectedIndex == 2 ? "Dark" : "Default"; owner.VM.Save(); owner.ApplyAppearance(); navigation.RequestedTheme = owner.VM.State.Theme switch { "Light" => ElementTheme.Light, "Dark" => ElementTheme.Dark, _ => ElementTheme.Default }; body.RequestedTheme = navigation.RequestedTheme; };
+            body.Children.Add(theme);
+            var size = new Slider { Header = "图标大小", Minimum = 56, Maximum = 96, StepFrequency = 8, Value = owner.VM.State.IconSize, Width = 320, HorizontalAlignment = HorizontalAlignment.Left };
+            size.ValueChanged += (_, _) => { owner.VM.State.IconSize = (int)size.Value; owner.VM.Save(); }; body.Children.Add(size);
+            body.Children.Add(new TextBlock { Text = "背景使用所在显示器的模糊壁纸。动画、透明度与高对比度遵循 Windows 辅助功能设置。", TextWrapping = TextWrapping.Wrap, Opacity = .65 });
+        }
+        else
+        {
+            Heading("应用管理", $"已发现 {owner.VM.Apps.Count} 个应用。隐藏应用不会卸载软件。");
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+            actions.Children.Add(Button("添加应用", async () => await owner.AddApplicationAsync(WindowNative.GetWindowHandle(this))));
+            actions.Children.Add(Button("刷新列表", async () => { await owner.VM.RefreshAsync(); notice.Text = owner.VM.Status; })); body.Children.Add(actions);
+            body.Children.Add(new TextBlock { Text = "已隐藏", FontSize = 18 });
+            foreach (var app in owner.VM.Apps.Where(a => owner.VM.State.Hidden.Contains(a.Id)))
+            {
+                var row = new Grid(); row.ColumnDefinitions.Add(new()); row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+                row.Children.Add(new TextBlock { Text = owner.VM.Name(app.Id), VerticalAlignment = VerticalAlignment.Center });
+                var restore = Button("恢复显示", () => { owner.VM.State.Hidden.Remove(app.Id); owner.VM.Save(); }); Grid.SetColumn(restore, 1); row.Children.Add(restore); body.Children.Add(row);
+            }
+            if (owner.VM.State.Hidden.Count == 0) body.Children.Add(new TextBlock { Text = "没有隐藏的应用", Opacity = .6 });
+        }
+        body.Children.Add(notice);
+    }
+}

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0-windows10.0.26100.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../NcerLauncher/Core/*.cs" Link="Core/%(Filename)%(Extension)" />
+    <Compile Include="../NcerLauncher/Services/AppCatalog.cs" Link="Services/AppCatalog.cs" />
+    <Compile Include="../NcerLauncher/Services/Native.cs" Link="Services/Native.cs" />
+    <PackageReference Include="TinyPinyin" Version="1.1.0" />
+  </ItemGroup>
+</Project>
