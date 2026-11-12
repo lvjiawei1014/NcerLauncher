@@ -9,7 +9,6 @@ public sealed class AppCatalog : IAppCatalog, IAppLauncher
     public Task<IReadOnlyList<AppEntry>> EnumerateAsync() => Sta.Run<IReadOnlyList<AppEntry>>(() =>
     {
         var result = new Dictionary<string, AppEntry>();
-        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application")!)!;
         dynamic links = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;
         try
         {
@@ -29,7 +28,7 @@ public sealed class AppCatalog : IAppCatalog, IAppLauncher
                         var id = AppIdentity.File(target, arguments);
                         var relative = Path.GetRelativePath(root, Path.GetDirectoryName(path)!);
                         var source = new AppSource(sourceKind, path, relative == "." ? [] : relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
-                        var entry = new AppEntry(id, Path.GetFileNameWithoutExtension(path), path, "Shortcut", target) { Sources = [source] };
+                        var entry = new AppEntry(id, Path.GetFileNameWithoutExtension(path), path, "Shortcut", target) { Sources = [source], IconLocation = (string)shortcut.IconLocation };
                         if (result.TryGetValue(id, out var existing)) result[id] = existing with { Sources = [.. existing.Sources, source] };
                         else result.Add(id, entry);
                     }
@@ -37,37 +36,41 @@ public sealed class AppCatalog : IAppCatalog, IAppLauncher
                     finally { if (shortcut is not null) Marshal.FinalReleaseComObject(shortcut); }
                 }
             }
-            dynamic folder = shell.NameSpace("shell:AppsFolder");
-            if (folder is null) throw new IOException("无法读取 Windows 应用列表");
-            dynamic items = folder.Items();
-            try
-            {
-                foreach (dynamic item in items)
-                {
-                    try
-                    {
-                        string name = item.Name;
-                        if (IsMaintenanceEntry(name)) continue;
-                        string parsingName = item.Path;
-                        string target = item.ExtendedProperty("System.Link.TargetParsingPath") as string ?? "";
-                        if (target.Length > 0 && !target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && !target.EndsWith(".msc", StringComparison.OrdinalIgnoreCase)) continue;
-                        var id = string.IsNullOrEmpty(target) ? AppIdentity.Hash(parsingName) : AppIdentity.File(target);
-                        if (!string.IsNullOrWhiteSpace(name))
-                        {
-                            var source = new AppSource("AppsFolder", parsingName, []);
-                            if (result.TryGetValue(id, out var existing)) result[id] = existing with { Sources = [.. existing.Sources, source] };
-                            else result.Add(id, new AppEntry(id, name, parsingName, "Shell", File.Exists(target) ? target : null) { Sources = [source] });
-                        }
-                    }
-                    catch (Exception ex) when (ex is COMException or ArgumentException) { }
-                    finally { Marshal.FinalReleaseComObject(item); }
-                }
-            }
-            finally { Marshal.FinalReleaseComObject(items); Marshal.FinalReleaseComObject(folder); }
+            AddStoreApps(result);
         }
-        finally { Marshal.FinalReleaseComObject(shell); Marshal.FinalReleaseComObject(links); }
+        finally { Marshal.FinalReleaseComObject(links); }
         return result.Values.OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
     });
+    private static void AddStoreApps(Dictionary<string, AppEntry> result)
+    {
+        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application")!)!;
+        dynamic? folder = null, items = null;
+        try
+        {
+            folder = shell.NameSpace("shell:AppsFolder");
+            if (folder is null) throw new IOException("无法读取商店应用列表");
+            items = folder.Items();
+            foreach (dynamic item in items)
+            {
+                try
+                {
+                    string target = item.Path;
+                    string name = item.Name;
+                    // Packaged apps use PackageFamilyName!ApplicationId. Leave desktop discovery to start-menu directories.
+                    if (!target.Contains('!') || string.IsNullOrWhiteSpace(name) || IsMaintenanceEntry(name)) continue;
+                    string id = AppIdentity.Hash(target);
+                    result.TryAdd(id, new AppEntry(id, name, target, "Shell") { Sources = [new("StoreApp", target, [])] });
+                }
+                finally { Marshal.FinalReleaseComObject(item); }
+            }
+        }
+        finally
+        {
+            if (items is not null) Marshal.FinalReleaseComObject(items);
+            if (folder is not null) Marshal.FinalReleaseComObject(folder);
+            Marshal.FinalReleaseComObject(shell);
+        }
+    }
     private static bool IsMaintenanceEntry(string name) => name.Contains("卸载") || name.Contains("Uninstall", StringComparison.OrdinalIgnoreCase);
     public static Task<AppEntry> DescribeManualAsync(string path) => Sta.Run(() =>
     {
@@ -78,7 +81,7 @@ public sealed class AppCatalog : IAppCatalog, IAppLauncher
         {
             shortcut = shell.CreateShortcut(path);
             string target = shortcut.TargetPath, arguments = shortcut.Arguments;
-            return new AppEntry(string.IsNullOrWhiteSpace(target) ? AppIdentity.File(path) : AppIdentity.File(target, arguments), Path.GetFileNameWithoutExtension(path), path, "Shortcut", target);
+            return new AppEntry(string.IsNullOrWhiteSpace(target) ? AppIdentity.File(path) : AppIdentity.File(target, arguments), Path.GetFileNameWithoutExtension(path), path, "Shortcut", target) { IconLocation = (string)shortcut.IconLocation };
         }
         finally { if (shortcut is not null) Marshal.FinalReleaseComObject(shortcut); Marshal.FinalReleaseComObject(shell); }
     });
@@ -100,3 +103,5 @@ public static class Sta
         return completion.Task;
     }
 }
+
+

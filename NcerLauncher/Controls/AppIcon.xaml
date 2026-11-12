@@ -1,7 +1,7 @@
 <UserControl x:Class="NcerLauncher.Controls.AppIcon"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
- <Border x:Name="Plate" Background="{ThemeResource ControlFillColorSecondaryBrush}" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" BorderThickness="1">
+ <Border x:Name="Plate" Background="{ThemeResource ControlFillColorSecondaryBrush}" BorderThickness="0">
   <Grid x:Name="Artwork" HorizontalAlignment="Center" VerticalAlignment="Center">
    <FontIcon x:Name="Placeholder" Glyph="&#xE71D;" Opacity="0.65"/>
    <Image x:Name="Picture" Stretch="Uniform"/>

@@ -8,10 +8,10 @@ using NcerLauncher.Services;
 using WinRT.Interop;
 
 namespace NcerLauncher;
-public sealed class SettingsWindow : Window
+public sealed partial class SettingsWindow : Window
 {
     private readonly MainWindow owner;
-    private readonly StackPanel body = new() { Spacing = 20, Margin = new Thickness(32), MaxWidth = 720, HorizontalAlignment = HorizontalAlignment.Stretch };
+    private readonly StackPanel body = new() { Spacing = 20, Margin = new Thickness(32), MaxWidth = 720, HorizontalAlignment = HorizontalAlignment.Left };
     private readonly NavigationView navigation = new() { PaneDisplayMode = NavigationViewPaneDisplayMode.Left, IsBackButtonVisible = NavigationViewBackButtonVisible.Collapsed, IsSettingsVisible = false, OpenPaneLength = 180 };
     private readonly TextBlock notice = new() { TextWrapping = TextWrapping.Wrap, FontSize = 13, Opacity = .7 };
     public SettingsWindow(MainWindow main)
@@ -24,7 +24,7 @@ public sealed class SettingsWindow : Window
         AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(work.X + (work.Width - width) / 2, work.Y + (work.Height - height) / 2, width, height));
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
         foreach (var (title, glyph) in new[] { ("常规", Symbol.Setting), ("外观", Symbol.Pictures), ("应用管理", Symbol.AllApps) }) navigation.MenuItems.Add(new NavigationViewItem { Content = title, Icon = new SymbolIcon(glyph) });
-        navigation.Content = new ScrollViewer { Content = body };
+        navigation.Content = new ScrollViewer { Content = body, HorizontalContentAlignment = HorizontalAlignment.Stretch, HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         navigation.SelectionChanged += (_, _) => Render(); Content = navigation; navigation.SelectedItem = navigation.MenuItems[0];
         owner.VM.Changed += OnChanged;
         Closed += (_, _) => owner.VM.Changed -= OnChanged;
@@ -46,7 +46,7 @@ public sealed class SettingsWindow : Window
             };
             body.Children.Add(startup);
             body.Children.Add(new TextBlock { Text = "呼出快捷键", FontSize = 17 });
-            var modifiers = new ComboBox { Header = "组合键", ItemsSource = new[] { "Ctrl + Alt", "Ctrl + Shift", "Alt + Shift" }, SelectedIndex = owner.VM.State.HotkeyModifiers == 6 ? 1 : owner.VM.State.HotkeyModifiers == 5 ? 2 : 0, Width = 220 };
+            var modifiers = new ComboBox { Header = "组合键", ItemsSource = new[] { "Ctrl + Alt", "Ctrl + Shift", "Alt + Shift", "Alt" }, SelectedIndex = owner.VM.State.HotkeyModifiers == 1 ? 3 : owner.VM.State.HotkeyModifiers == 6 ? 1 : owner.VM.State.HotkeyModifiers == 5 ? 2 : 0, Width = 220 };
             var keys = new[] { "Space" }.Concat(Enumerable.Range(1, 11).Select(i => "F" + i)).Concat(Enumerable.Range('A', 26).Select(i => ((char)i).ToString())).ToList();
             string current = owner.VM.State.HotkeyKey == 32 ? "Space" : owner.VM.State.HotkeyKey >= 112 ? "F" + (owner.VM.State.HotkeyKey - 111) : ((char)owner.VM.State.HotkeyKey).ToString();
             var keyChoice = new ComboBox { Header = "按键", ItemsSource = keys, SelectedItem = current, Width = 220 };
@@ -55,7 +55,7 @@ public sealed class SettingsWindow : Window
             {
                 var oldModifiers = owner.VM.State.HotkeyModifiers; var oldKey = owner.VM.State.HotkeyKey;
                 string value = (string)(keyChoice.SelectedItem ?? "Space");
-                owner.VM.State.HotkeyModifiers = modifiers.SelectedIndex == 1 ? 6u : modifiers.SelectedIndex == 2 ? 5u : 3u;
+                owner.VM.State.HotkeyModifiers = modifiers.SelectedIndex == 3 ? 1u : modifiers.SelectedIndex == 1 ? 6u : modifiers.SelectedIndex == 2 ? 5u : 3u;
                 owner.VM.State.HotkeyKey = value == "Space" ? 32u : value.Length > 1 && value.StartsWith('F') ? 111u + uint.Parse(value[1..]) : value[0];
                 if (owner.ApplyHotkey()) { owner.VM.Save(); notice.Text = "快捷键已保存。"; }
                 else { owner.VM.State.HotkeyModifiers = oldModifiers; owner.VM.State.HotkeyKey = oldKey; owner.ApplyHotkey(); notice.Text = "该快捷键已被占用，已恢复之前的设置。"; }
@@ -68,6 +68,9 @@ public sealed class SettingsWindow : Window
             var theme = new ComboBox { Header = "主题", ItemsSource = new[] { "跟随系统", "浅色", "深色" }, SelectedIndex = owner.VM.State.Theme == "Light" ? 1 : owner.VM.State.Theme == "Dark" ? 2 : 0, Width = 220 };
             theme.SelectionChanged += (_, _) => { owner.VM.State.Theme = theme.SelectedIndex == 1 ? "Light" : theme.SelectedIndex == 2 ? "Dark" : "Default"; owner.VM.Save(); owner.ApplyAppearance(); navigation.RequestedTheme = owner.VM.State.Theme switch { "Light" => ElementTheme.Light, "Dark" => ElementTheme.Dark, _ => ElementTheme.Default }; body.RequestedTheme = navigation.RequestedTheme; };
             body.Children.Add(theme);
+            var iconBackground = new ToggleSwitch { Header = "显示应用图标圆角背景", IsOn = owner.VM.State.ShowIconBackground };
+            iconBackground.Toggled += (_, _) => { owner.VM.State.ShowIconBackground = iconBackground.IsOn; owner.VM.Save(); };
+            body.Children.Add(iconBackground);
             var size = new Slider { Header = "图标大小", Minimum = 56, Maximum = 96, StepFrequency = 8, Value = owner.VM.State.IconSize, Width = 320, HorizontalAlignment = HorizontalAlignment.Left };
             size.ValueChanged += (_, _) => { owner.VM.State.IconSize = (int)size.Value; owner.VM.Save(); }; body.Children.Add(size);
             body.Children.Add(new TextBlock { Text = "背景使用所在显示器的模糊壁纸。动画、透明度与高对比度遵循 Windows 辅助功能设置。", TextWrapping = TextWrapping.Wrap, Opacity = .65 });
@@ -78,6 +81,20 @@ public sealed class SettingsWindow : Window
             var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
             actions.Children.Add(Button("添加应用", async () => await owner.AddApplicationAsync(WindowNative.GetWindowHandle(this))));
             actions.Children.Add(Button("刷新列表", async () => { await owner.VM.RefreshAsync(); notice.Text = owner.VM.Status; })); body.Children.Add(actions);
+            body.Children.Add(new TextBlock { Text = "应用排序", FontSize = 18 });
+            var sort = new ComboBox { Header = "默认排序方式", ItemsSource = new[] { "智能排序", "手动排序" }, SelectedIndex = owner.VM.State.SmartSortDefault ? 0 : 1, Width = 220 };
+            sort.SelectionChanged += (_, _) => { owner.VM.State.SmartSortDefault = sort.SelectedIndex == 0; owner.VM.Save(); };
+            body.Children.Add(sort);
+            body.Children.Add(new TextBlock { Text = "仅影响未单独设置排序方式的目录。拖拽调整顺序后，该目录使用手动排序；右键菜单可恢复智能排序。", TextWrapping = TextWrapping.Wrap, Opacity = .65 });
+            var expire = new ToggleSwitch { Header = "长期未用时自动取消置顶", IsOn = owner.VM.State.ExpireUnusedPins };
+            expire.Toggled += (_, _) => { owner.VM.State.ExpireUnusedPins = expire.IsOn; owner.VM.Save(); };
+            body.Children.Add(expire);
+            int[] days = [14, 30, 60, 90];
+            var expiryDays = new ComboBox { Header = "未使用期限", ItemsSource = days.Select(d => d + " 天").ToArray(), SelectedIndex = Array.IndexOf(days, owner.VM.State.PinExpiryDays), IsEnabled = owner.VM.State.ExpireUnusedPins, Width = 220 };
+            expiryDays.SelectionChanged += (_, _) => { if (expiryDays.SelectedIndex >= 0) { owner.VM.State.PinExpiryDays = days[expiryDays.SelectedIndex]; owner.VM.Save(); } };
+            body.Children.Add(expiryDays);
+            body.Children.Add(new TextBlock { Text = "仅统计从启动器打开的记录，保存在本机。取消置顶后，再次使用会提高排序权重，但不会自动恢复置顶。", TextWrapping = TextWrapping.Wrap, Opacity = .65 });
+            if (owner.VM.Usage.LastError is { } usageError) body.Children.Add(new TextBlock { Text = usageError, TextWrapping = TextWrapping.Wrap, Opacity = .65 });
             body.Children.Add(new TextBlock { Text = "已隐藏", FontSize = 18 });
             foreach (var app in owner.VM.Apps.Where(a => owner.VM.State.Hidden.Contains(a.Id)))
             {

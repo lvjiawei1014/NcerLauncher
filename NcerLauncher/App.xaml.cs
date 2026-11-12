@@ -18,8 +18,7 @@ public partial class App : Application
         mutex = new Mutex(true, "Local\\NcerLauncher.SingleInstance", out bool created);
         if (!created) { Native.PostMessage((nint)0xffff, ShellIntegration.WakeMessage, 0, 0); Exit(); return; }
         window = new MainWindow();
-        window.Activate();
-        if (Environment.GetCommandLineArgs().Contains("--background")) window.HideLauncher();
+        if (Environment.GetCommandLineArgs().Contains("--background")) window.InitializeInBackground();
         else window.ShowLauncher();
     }
 }

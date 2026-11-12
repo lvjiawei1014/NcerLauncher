@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 int passed = 0;
 void Check(bool condition, string description) { if (!condition) throw new Exception(description); Console.WriteLine("PASS " + description); passed++; }
 DirectoryTests.Run(Check);
+await SortingTests.Run(Check);
 var state = new LauncherState();
 var layout = new LayoutService(state);
 layout.Reconcile(["a", "b", "c"]);
@@ -36,7 +37,12 @@ Check(search.Search("unmatched").Count == 0 && search.Search(" ").Count == 0, "E
 string temp = Path.Combine(Path.GetTempPath(), "NcerLauncher-tests-" + Guid.NewGuid().ToString("N"));
 try
 {
-    var store = new StateStore(temp); store.Save(state); state.IconSize = 88; store.Save(state);
+    Check(!state.ShowIconBackground, "Icon background defaults off");
+    state.HotkeyModifiers = 1; state.HotkeyKey = 32;
+    var store = new StateStore(temp); store.Save(state); state.IconSize = 88; state.ShowIconBackground = true; store.Save(state);
+    Check(store.Load().ShowIconBackground, "Icon background preference survives reload");
+    Check(store.Load().HotkeyModifiers == 1 && store.Load().HotkeyKey == 32, "Alt Space shortcut survives reload");
+    Check(new AppEntry("test", "Icon", "test") { IconLocation = "first.ico,0" } is { } original && original.IconKey != (original with { IconLocation = "second.ico,0" }).IconKey, "Icon resource changes invalidate cached images");
     Check(store.Load().IconSize == 88 && store.Load().Hidden.Contains("b"), "Settings round trip");
     File.WriteAllText(Path.Combine(temp, "settings.json"), "broken");
     Check(store.Load().IconSize == 72 && store.RecoveryMessage is not null, "Corrupt configuration recovers previous backup");
@@ -52,6 +58,8 @@ if (args.Contains("--integration"))
 {
     var catalog = new AppCatalog(); var installed = await catalog.EnumerateAsync();
     Check(installed.Count > 0 && installed.Select(a => a.Id).Distinct().Count() == installed.Count, "Shell catalog returns unique applications");
+    Check(installed.All(a => a.Sources.Count > 0 && a.Sources.All(s => s.Kind is "UserStartMenu" or "CommonStartMenu" or "StoreApp")), "Catalog contains start-menu and packaged applications");
+    Check(installed.Where(a => a.Sources.Any(s => s.Kind == "StoreApp")).All(a => a.Kind == "Shell" && a.Target.Contains('!')), "Store apps retain packaged launch identities");
     bool failed = false;
     try { catalog.Launch(new AppEntry("missing", "Missing", Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".exe"), "File")); }
     catch (FileNotFoundException) { failed = true; }

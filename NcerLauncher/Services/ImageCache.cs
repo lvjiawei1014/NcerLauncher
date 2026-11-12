@@ -6,14 +6,16 @@ using NcerLauncher.Core;
 
 namespace NcerLauncher.Services;
 
+public sealed record WallpaperFiles(string SharpPath, string BlurredPath);
+
 public sealed class ImageCache
 {
     private readonly SemaphoreSlim throttle = new(4);
     public async Task<string?> IconAsync(AppEntry app)
     {
-        var directory = Path.Combine(StateStore.DataDirectory, "icons-v2");
+        var directory = Path.Combine(StateStore.DataDirectory, "icons-v4");
         Directory.CreateDirectory(directory);
-        var path = Path.Combine(directory, app.Id + ".png");
+        var path = Path.Combine(directory, app.IconKey + ".png");
         if (File.Exists(path)) return path;
         await throttle.WaitAsync();
         try
@@ -21,6 +23,8 @@ public sealed class ImageCache
             if (File.Exists(path)) return path;
             return await Sta.Run(() =>
             {
+                try { if (TryExtractIcon(app, path)) return path; }
+                catch { /* Fall back to Shell for resource formats unsupported by native extraction. */ }
                 var target = app.Kind == "Shell" && !Path.IsPathRooted(app.Target) ? "shell:AppsFolder\\" + app.Target : app.Target;
                 var iid = typeof(IShellItemImageFactory).GUID;
                 if (SHCreateItemFromParsingName(target, 0, ref iid, out var factory) != 0) return null;
@@ -36,7 +40,35 @@ public sealed class ImageCache
         catch { return null; }
         finally { throttle.Release(); }
     }
-    public Task<string?> WallpaperAsync(int x, int y) => Sta.Run<string?>(() =>
+    private static bool TryExtractIcon(AppEntry app, string destination)
+    {
+        if (app.Kind == "Shell") return false;
+        string source = app.Location ?? app.Target;
+        int index = 0;
+        if (!string.IsNullOrWhiteSpace(app.IconLocation))
+        {
+            string location = app.IconLocation;
+            int separator = location.LastIndexOf(',');
+            if (separator >= 0 && int.TryParse(location[(separator + 1)..].Trim(), out var parsed))
+            { source = location[..separator]; index = parsed; }
+            else source = location;
+        }
+        source = Environment.ExpandEnvironmentVariables(source.Trim().Trim('"'));
+        if (!File.Exists(source)) return false;
+        nint[] handles = new nint[1]; uint[] ids = new uint[1];
+        try
+        {
+            if (PrivateExtractIcons(source, index, 128, 128, handles, ids, 1, 0) != 1 || handles[0] == 0) return false;
+            using var icon = Icon.FromHandle(handles[0]);
+            using var bitmap = icon.ToBitmap();
+            bitmap.Save(destination, ImageFormat.Png);
+            return true;
+        }
+        finally { if (handles[0] != 0) Native.DestroyIcon(handles[0]); }
+    }
+    [DllImport("user32.dll", EntryPoint = "PrivateExtractIconsW", CharSet = CharSet.Unicode)]
+    private static extern uint PrivateExtractIcons(string file, int index, int width, int height, [Out] nint[] icons, [Out] uint[] ids, uint count, uint flags);
+    public Task<WallpaperFiles?> WallpaperAsync(int x, int y) => Sta.Run<WallpaperFiles?>(() =>
     {
         try
         {
@@ -56,7 +88,7 @@ public sealed class ImageCache
             if (!File.Exists(source)) source = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Microsoft", "Windows", "Themes", "TranscodedWallpaper");
             if (!File.Exists(source)) return null;
             var destination = Path.Combine(StateStore.DataDirectory, "background-" + AppIdentity.Hash(source + File.GetLastWriteTimeUtc(source)) + ".jpg");
-            if (File.Exists(destination)) return destination;
+            if (File.Exists(destination)) return new WallpaperFiles(source, destination);
             using var input = Image.FromFile(source);
             // Two-pass resampling deliberately discards high-frequency detail; the cached result is static.
             int width = 72, height = Math.Max(24, input.Height * width / input.Width);
@@ -65,7 +97,7 @@ public sealed class ImageCache
             using var output = new Bitmap(1600, Math.Max(600, input.Height * 1600 / input.Width));
             using (var g = Graphics.FromImage(output)) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.DrawImage(small, 0, 0, output.Width, output.Height); }
             output.Save(destination, ImageFormat.Jpeg);
-            return destination;
+            return new WallpaperFiles(source, destination);
         }
         catch { return null; }
     });
@@ -107,3 +139,5 @@ public sealed class ImageCache
         void GetMonitorRECT([MarshalAs(UnmanagedType.LPWStr)] string monitor, out Native.RECT rect);
     }
 }
+
+

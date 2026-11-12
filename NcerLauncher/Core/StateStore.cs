@@ -25,6 +25,12 @@ public sealed class StateStore : IStateStore
                 if (state.Version is not (1 or 2) || state.Order is null || state.Folders is null || state.Hidden is null || state.Aliases is null || state.ManualApps is null || state.PlacementOverrides is null || state.Folders.Any(f => f.Children is null)) throw new JsonException("不支持的配置格式");
                 if (state.Version == 1 && !File.Exists(path + ".v1-backup")) File.Copy(candidate, path + ".v1-backup");
                 state.IconSize = Math.Clamp(state.IconSize, 56, 96);
+                state.DirectorySmartSort ??= [];
+                state.Pins ??= [];
+                foreach (var pin in state.Pins.Where(p => p.Value is null || p.Value.PinnedUtc == default).Select(p => p.Key).ToArray()) state.Pins.Remove(pin);
+                if (state.PinExpiryDays is not (14 or 30 or 60 or 90)) state.PinExpiryDays = 30;
+                // Keep the v2 layout readable by older releases, and retain an exact pre-feature backup.
+                if (!File.Exists(path + ".pre-0.3-backup")) File.Copy(candidate, path + ".pre-0.3-backup");
                 return state;
             }
             catch (Exception ex) when (ex is JsonException or IOException or NotSupportedException)

@@ -87,6 +87,17 @@ public sealed class LayoutService(LauncherState state)
         var ordered = new List<string>();
         void Flatten(IEnumerable<string> ids) { foreach (var id in ids) { if (Folder(id) is { } folder) Flatten(folder.Children); else ordered.Add(id); } }
         Flatten(state.Order);
+        // Count unique applications in each source subtree, merging user/public directories.
+        var sourceCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var app in apps.Values)
+        {
+            var path = app.PreferredSource?.DirectorySegments ?? [];
+            for (int length = 1; length <= path.Length; length++)
+            {
+                var key = string.Join("/", path[..length]);
+                sourceCounts[key] = sourceCounts.GetValueOrDefault(key) + 1;
+            }
+        }
         foreach (string id in ordered)
         {
             if (state.PlacementOverrides.TryGetValue(id, out var manualParent))
@@ -96,6 +107,8 @@ public sealed class LayoutService(LauncherState state)
                 continue;
             }
             var segments = apps[id].PreferredSource?.DirectorySegments ?? [];
+            if (segments.Length > 0 && sourceCounts.GetValueOrDefault(string.Join("/", segments)) == 1)
+                segments = [];
             string? parent = segments.Length == 0 ? null : EnsureSourceFolder(segments);
             if (Parent(id) != parent) MoveInto(id, parent, manual: false);
         }

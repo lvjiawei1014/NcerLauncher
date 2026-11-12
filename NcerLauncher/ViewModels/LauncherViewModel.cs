@@ -6,10 +6,14 @@ using NcerLauncher.Services;
 namespace NcerLauncher.ViewModels;
 public sealed class LauncherViewModel : INotifyPropertyChanged
 {
-    private readonly StateStore store = new();
+    private readonly StateStore store;
     private readonly AppCatalog catalog = new();
+    private readonly IAppLauncher launcher;
+    private readonly string catalogPath;
     public LauncherState State { get; }
     public LayoutService Layout { get; }
+    public UsageService Usage { get; }
+    public OrderingService Ordering { get; }
     public SearchService Search { get; } = new();
     public ImageCache Images { get; } = new();
     public List<AppEntry> Apps { get; private set; } = [];
@@ -18,12 +22,20 @@ public sealed class LauncherViewModel : INotifyPropertyChanged
     private string status = "正在发现应用…";
     public string Status { get => status; private set { status = value; PropertyChanged?.Invoke(this, new(nameof(Status))); } }
     public bool IsRefreshing { get; private set; }
-    public LauncherViewModel()
+    private string contentSnapshot = "";
+    private string Snapshot() => JsonSerializer.Serialize(State) + JsonSerializer.Serialize(Apps.OrderBy(a => a.Id));
+    public LauncherViewModel() : this(null, null, null) { }
+    internal LauncherViewModel(string? directory, IAppLauncher? launcher, TimeProvider? clock)
     {
-        State = store.Load(); Layout = new(State);
-        var cache = Path.Combine(StateStore.DataDirectory, "catalog.json");
+        store = new(directory); Usage = new(directory, clock); this.launcher = launcher ?? catalog;
+        State = store.Load(); Layout = new(State); Ordering = new(State);
+        var cache = catalogPath = Path.Combine(directory ?? StateStore.DataDirectory, "catalog.json");
         try { if (File.Exists(cache)) Apps = JsonSerializer.Deserialize<List<AppEntry>>(File.ReadAllText(cache)) ?? []; } catch { }
-        MergeManual(); Search.Rebuild(Apps, State);
+        Apps = Apps.Where(a => a.Sources.Any(s => s.Kind is "UserStartMenu" or "CommonStartMenu" or "StoreApp")).ToList();
+        MergeManual(); Layout.ReconcileCatalog(Apps); Search.Rebuild(Apps, State);
+        Ordering.BeginSession(Apps, Usage.Snapshot(), false);
+        Search.SetRanking(id => State.Pins.ContainsKey(id), id => Ordering.Rank(id).Score, id => Ordering.Rank(id).LastUsed);
+        contentSnapshot = Snapshot();
         if (store.RecoveryMessage is not null) Status = store.RecoveryMessage;
     }
     private void MergeManual()
@@ -40,29 +52,58 @@ public sealed class LauncherViewModel : INotifyPropertyChanged
         {
             Apps = (await catalog.EnumerateAsync()).ToList(); MergeManual();
             Layout.ReconcileCatalog(Apps); Save();
-            var cache = Path.Combine(StateStore.DataDirectory, "catalog.json");
+            var cache = catalogPath;
             await File.WriteAllTextAsync(cache + ".tmp", JsonSerializer.Serialize(Apps));
             File.Move(cache + ".tmp", cache, true);
             Status = $"{Apps.Count(a => !State.Hidden.Contains(a.Id))} 个应用";
         }
         catch (Exception ex) { Status = "刷新失败，保留原有列表：" + ex.Message; }
-        finally { IsRefreshing = false; Changed?.Invoke(); }
+        finally { IsRefreshing = false; PropertyChanged?.Invoke(this, new(nameof(IsRefreshing))); }
     }
     public AppEntry? Find(string id) => Apps.FirstOrDefault(a => a.Id == id);
     public FolderEntry? Folder(string id) => State.Folders.FirstOrDefault(f => f.Id == id);
     public string Name(string id) => Folder(id)?.Name ?? State.Aliases.GetValueOrDefault(id, Find(id)?.Name ?? "应用");
     public string FolderName(string id) => Layout.DisplayPath(id);
     public bool IsVisible(string id) => Folder(id) is { } f ? f.Children.Any(IsVisible) : Find(id) is not null && !State.Hidden.Contains(id);
-    public IEnumerable<string> VisibleOrder => State.Order.Where(IsVisible);
+    public IReadOnlyList<string> OrderedChildren(string? parent) => Ordering.Order(parent, Layout.Children(parent).Where(IsVisible));
+    public IEnumerable<string> VisibleOrder => OrderedChildren(null);
+    public bool BeginOrderingSession()
+    {
+        string before = DisplayOrderSignature();
+        int expired = Ordering.BeginSession(Apps, Usage.Snapshot());
+        if (expired > 0) { Save(); Status = $"已取消 {expired} 个长期未使用项目的置顶。"; }
+        return before != DisplayOrderSignature();
+    }
+    private string DisplayOrderSignature() => string.Join("|", new string?[] { null }.Concat(State.Folders.Select(f => (string?)f.Id)).Select(p => string.Join(",", OrderedChildren(p))));
+    public void TogglePin(string id) { Ordering.TogglePin(id, Usage.Snapshot().Now); Save(); }
+    public void SetSmartSort(string? parent, bool smart)
+    { if (smart) Ordering.SetSmart(parent); else Ordering.SetManual(parent); Save(); }
+    public void MoveForUser(string id, string? parent, string? before = null, bool reorder = false)
+    {
+        if (!Layout.CanMove(id, parent) || id == before) return;
+        if (reorder)
+        {
+            if (!Ordering.TryManualMove(Layout, id, parent, before, out string? error)) { if (error is not null) Report(error); return; }
+        }
+        else if (!Layout.MoveInto(id, parent, before)) return;
+        Save();
+        if (reorder) Report("当前目录已切换为手动排序，可在菜单中恢复智能排序。");
+    }
     public void Save()
     {
+        Ordering.UpdateCatalog(Apps);
         try { store.Save(State); }
         catch (Exception ex) { Status = "保存失败：" + ex.Message; }
-        Search.Rebuild(Apps, State); Changed?.Invoke();
+        var snapshot = Snapshot();
+        if (snapshot != contentSnapshot)
+        {
+            contentSnapshot = snapshot;
+            Search.Rebuild(Apps, State); Changed?.Invoke();
+        }
     }
     public bool Launch(string id)
     {
-        try { if (Find(id) is not { } app) return false; catalog.Launch(app); return true; }
+        try { if (Find(id) is not { } app) return false; launcher.Launch(app); Usage.RecordLaunch(id); return true; }
         catch (Exception ex) { Status = "无法打开：" + ex.Message; return false; }
     }
     public async Task AddAsync(string path)

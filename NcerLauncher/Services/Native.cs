@@ -4,7 +4,50 @@ namespace NcerLauncher.Services;
 
 internal static class Native
 {
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern bool SetProp(nint hwnd, string name, nint value);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] internal static extern nint GetProp(nint hwnd, string name);
+    [DllImport("shell32.dll")] internal static extern int SHQueryUserNotificationState(out int state);
+    private static bool classificationFailureLogged;
+    internal static void SuppressFullscreenClassification(nint hwnd)
+    {
+        if (GetProp(hwnd, "NonRudeHWND") == 1) return;
+        if (!SetProp(hwnd, "NonRudeHWND", 1) && !classificationFailureLogged)
+        {
+            classificationFailureLogged = true;
+            string message = $"{DateTimeOffset.Now:O} NonRudeHWND failed: {Marshal.GetLastWin32Error()}";
+            System.Diagnostics.Trace.TraceError(message);
+            try { File.AppendAllText(Path.Combine(NcerLauncher.Core.StateStore.DataDirectory, "window-diagnostics.log"), message + Environment.NewLine); } catch { }
+        }
+    }
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] internal static extern nint GetWindowLongPtr(nint hwnd, int index);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)] private static extern nint SetWindowLongPtr(nint hwnd, int index, nint value);
+    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool SetLayeredWindowAttributes(nint hwnd, uint color, byte alpha, uint flags);
+    internal static void HideFromTaskbar(nint hwnd)
+    {
+        long style = GetWindowLongPtr(hwnd, -20).ToInt64();
+        SetWindowLongPtr(hwnd, -20, (nint)((style | 0x80L) & ~0x40000L));
+    }
+    internal static bool SetWindowOpacity(nint hwnd, double opacity)
+    {
+        long style = GetWindowLongPtr(hwnd, -20).ToInt64();
+        if ((style & 0x80000) == 0) SetWindowLongPtr(hwnd, -20, (nint)(style | 0x80000L));
+        if (SetLayeredWindowAttributes(hwnd, 0, (byte)Math.Clamp(Math.Round(opacity * 255), 0, 255), 2)) return true;
+        // Removing the layered style restores an ordinary fully opaque window on failure.
+        SetWindowLongPtr(hwnd, -20, (nint)(GetWindowLongPtr(hwnd, -20).ToInt64() & ~0x80000L));
+        return false;
+    }
+    internal const uint DwmBorderColor = 34, DwmCornerPreference = 33;
+    internal const uint DwmColorNone = 0xfffffffe, DwmDoNotRound = 1;
+    [DllImport("dwmapi.dll")] internal static extern int DwmSetWindowAttribute(nint hwnd, uint attribute, in uint value, uint size);
+    internal static bool RemoveLauncherFrame(nint hwnd)
+    {
+        uint border = DwmColorNone, corners = DwmDoNotRound;
+        int borderResult = DwmSetWindowAttribute(hwnd, DwmBorderColor, in border, sizeof(uint));
+        int cornerResult = DwmSetWindowAttribute(hwnd, DwmCornerPreference, in corners, sizeof(uint));
+        return borderResult == 0 && cornerResult == 0;
+    }
     [StructLayout(LayoutKind.Sequential)] internal struct POINT { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential)] internal struct STYLESTRUCT { public uint OldStyle, NewStyle; }
     [StructLayout(LayoutKind.Sequential)] internal struct RECT { public int Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] internal struct MONITORINFO { public uint Size; public RECT Monitor, Work; public uint Flags; }
     [DllImport("user32.dll")] internal static extern bool GetCursorPos(out POINT point);
@@ -12,6 +55,7 @@ internal static class Native
     [DllImport("user32.dll")] internal static extern nint MonitorFromPoint(POINT pt, uint flags);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] internal static extern bool GetMonitorInfo(nint monitor, ref MONITORINFO info);
     [DllImport("user32.dll")] internal static extern bool SetForegroundWindow(nint hwnd);
+    [DllImport("user32.dll")] internal static extern nint GetForegroundWindow();
     [DllImport("user32.dll")] internal static extern bool ShowWindow(nint hwnd, int command);
     [DllImport("user32.dll")] internal static extern bool IsWindowVisible(nint hwnd);
     [DllImport("user32.dll")] internal static extern bool SetWindowPos(nint hwnd, nint insertAfter, int x, int y, int cx, int cy, uint flags);
@@ -64,6 +108,14 @@ public sealed class ShellIntegration : IDisposable
     }
     private nint WindowProc(nint h, uint msg, nint w, nint l, nuint id, nuint data)
     {
+        if (msg == 0x7c && w == -20) // WM_STYLECHANGING / GWL_EXSTYLE
+        {
+            var result = Native.DefSubclassProc(h, msg, w, l);
+            var styles = Marshal.PtrToStructure<Native.STYLESTRUCT>(l);
+            styles.NewStyle = (styles.NewStyle | 0x80u) & ~0x40000u;
+            Marshal.StructureToPtr(styles, l, false);
+            return result;
+        }
         if (msg == WakeMessage) { Open?.Invoke(); return 0; }
         if (msg == taskbarCreated) Native.Shell_NotifyIcon(0, ref tray);
         if (msg == 0x312) { Toggle?.Invoke(); return 0; }
@@ -87,3 +139,4 @@ public sealed class ShellIntegration : IDisposable
     }
     public void Dispose() { Native.UnregisterHotKey(hwnd, 1); Native.Shell_NotifyIcon(2, ref tray); Native.RemoveWindowSubclass(hwnd, callback, 1); Native.DestroyIcon(tray.Icon); }
 }
+

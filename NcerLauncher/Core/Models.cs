@@ -6,7 +6,8 @@ public sealed record AppSource(string Kind, string ShortcutPath, string[] Direct
 
 public sealed record AppEntry(string Id, string Name, string Target, string Kind = "Shell", string? Location = null)
 {
-    public string IconKey => Id;
+    public string? IconLocation { get; init; }
+    public string IconKey => AppIdentity.Hash(Id + "\0" + IconLocation + "\0" + Location);
     public List<AppSource> Sources { get; init; } = [];
     [JsonIgnore] public AppSource? PreferredSource => Sources.Where(s => s.Kind is "UserStartMenu" or "CommonStartMenu")
         .OrderBy(s => s.Kind == "UserStartMenu" ? 0 : 1).ThenBy(s => s.ShortcutPath, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
@@ -23,6 +24,11 @@ public sealed class FolderEntry
 
 public sealed class LauncherState
 {
+    public bool SmartSortDefault { get; set; } = true;
+    public bool ExpireUnusedPins { get; set; } = true;
+    public int PinExpiryDays { get; set; } = 30;
+    public Dictionary<string, bool> DirectorySmartSort { get; set; } = [];
+    public Dictionary<string, PinEntry> Pins { get; set; } = [];
     public int Version { get; set; } = 1;
     public bool SourceLayoutInitialized { get; set; }
     public Dictionary<string, string?> PlacementOverrides { get; set; } = [];
@@ -33,10 +39,12 @@ public sealed class LauncherState
     public List<AppEntry> ManualApps { get; set; } = [];
     public string Theme { get; set; } = "Default";
     public int IconSize { get; set; } = 72;
+    public bool ShowIconBackground { get; set; }
     public uint HotkeyModifiers { get; set; } = 3;
     public uint HotkeyKey { get; set; } = 32;
     public bool StartWithWindows { get; set; }
 }
+public sealed record PinEntry(DateTimeOffset PinnedUtc, long Order);
 
 public interface IAppCatalog { Task<IReadOnlyList<AppEntry>> EnumerateAsync(); }
 public interface IAppLauncher { void Launch(AppEntry app); }
