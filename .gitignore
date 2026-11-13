@@ -3,4 +3,5 @@
 .vs/
 artifacts/
 *.user
-installer/
+installer/*
+!installer/*.iss

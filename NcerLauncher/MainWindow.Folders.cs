@@ -40,9 +40,7 @@ public sealed partial class MainWindow
         SearchBox.Resources["TextControlBorderBrushFocused"] = focused;
         SearchBox.Resources["TextControlBorderThemeThicknessFocused"] = new Thickness(1);
         SearchBox.Background = background; SearchBox.BorderBrush = border; SearchBox.BorderThickness = new Thickness(1);
-        byte neutral = light ? (byte)243 : (byte)32;
-        var themeColor = Windows.UI.Color.FromArgb(255, neutral, neutral, neutral);
-        FolderPanel.Background = accessibility.HighContrast ? (Brush)Application.Current.Resources["SolidBackgroundFillColorBaseBrush"] : new SolidColorBrush(Windows.UI.Color.FromArgb(opaque ? (byte)255 : (byte)235, themeColor.R, themeColor.G, themeColor.B));
+        FolderPanel.Background = CreatePopupBackground(light, opaque);
         foreach (var button in new[] { FolderBackButton, FolderCloseButton })
         {
             if (accessibility.HighContrast) { button.Resources.Remove("ButtonBackgroundPointerOver"); button.Resources.Remove("ButtonBackgroundPressed"); continue; }

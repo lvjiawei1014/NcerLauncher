@@ -26,10 +26,16 @@
     <Grid x:Name="AppGrid" MaxWidth="1200" HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
    </ScrollViewer>
    <StackPanel x:Name="EmptyState" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="16" Visibility="Collapsed"><TextBlock Text="未找到应用" FontSize="24" HorizontalAlignment="Center"/><Button Content="添加应用" HorizontalAlignment="Center" Click="Add_Click"/></StackPanel>
-   <StackPanel x:Name="Pages" Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8"/>
-   <TextBlock x:Name="StatusText" Grid.Row="2" FontSize="12" Opacity="0.65" VerticalAlignment="Center" MaxWidth="350" TextTrimming="CharacterEllipsis" HorizontalAlignment="Left"/>
-   <Button Grid.Row="2" HorizontalAlignment="Right" Background="Transparent" BorderThickness="0" Click="Settings_Click" ToolTipService.ToolTip="设置" AutomationProperties.Name="设置"><FontIcon Glyph="&#xE713;" FontSize="18"/></Button>
   </Grid>
+  <!-- Keep the footer anchored to the window, outside the animated launcher surface. -->
+  <Border x:Name="Footer" VerticalAlignment="Bottom" Height="42" Margin="0,0,0,24" Padding="32,0">
+   <Grid>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+    <TextBlock x:Name="StatusText" FontSize="12" Opacity="0.65" VerticalAlignment="Center" MaxWidth="350" TextTrimming="CharacterEllipsis" HorizontalAlignment="Left"/>
+    <StackPanel x:Name="Pages" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8"/>
+    <Button Grid.Column="2" HorizontalAlignment="Right" Background="Transparent" BorderThickness="0" Click="Settings_Click" ToolTipService.ToolTip="设置" AutomationProperties.Name="设置"><FontIcon Glyph="&#xE713;" FontSize="18"/></Button>
+   </Grid>
+  </Border>
   <Grid x:Name="FolderOverlay" Background="#65000000" Visibility="Collapsed" Tapped="FolderOutside_Tapped">
    <Border x:Name="FolderPanel" Width="620" MaxHeight="650" Margin="24" Padding="28" CornerRadius="28" HorizontalAlignment="Center" VerticalAlignment="Center" Tapped="FolderPanel_Tapped">
     <Grid RowSpacing="16"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Button x:Name="FolderBackButton" Style="{StaticResource FolderQuietButtonStyle}" Content="&#xE72B;" FontFamily="Segoe Fluent Icons" Click="FolderBack_Click" AutomationProperties.Name="返回上一级" Margin="0,0,8,0"/><ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" HorizontalScrollMode="Enabled"><StackPanel x:Name="FolderBreadcrumbs" Orientation="Horizontal" Spacing="4"/></ScrollViewer></Grid>

@@ -35,7 +35,10 @@ public sealed partial class MainWindow : Window
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer edgeTimer;
     private SettingsWindow? settings;
     private int page, columns = 7, rows = 5, selection, edgeDirection, visibilityGeneration;
-    private bool composing, dialogOpen, exiting, hiding, loaded;
+    private bool composing, exiting, hiding, loaded, filePickerOpen;
+    private int openMenuCount;
+    private ContentDialog? activeDialog;
+    private bool dialogOpen => activeDialog is not null || openMenuCount > 0 || filePickerOpen;
     private readonly bool keepOpenForDiagnostics = Environment.GetCommandLineArgs().Any(a => a is "--keep-open" or "--benchmark-reopen");
     private long compositionEndedAt;
     private string? folderId, dragId, hoverTarget;
@@ -310,7 +313,7 @@ public sealed partial class MainWindow : Window
         }
         Item("移到最前", () => VM.MoveForUser(id, container, VM.OrderedChildren(container).FirstOrDefault(child => VM.State.Pins.ContainsKey(child) == VM.State.Pins.ContainsKey(id)), true));
         Item("移到最后", () => VM.MoveForUser(id, container, null, true));
-        menu.Opened += (_, _) => dialogOpen = true; menu.Closed += (_, _) => dialogOpen = false;
+        StyleMenu(menu);
         return menu;
     }
     private MenuFlyout BuildDirectoryMenu(string? parent)
@@ -320,7 +323,7 @@ public sealed partial class MainWindow : Window
         var item = new MenuFlyoutItem { Text = smart ? "当前目录改为手动排序" : "当前目录恢复智能排序" };
         item.Click += (_, _) => VM.SetSmartSort(parent, !smart);
         menu.Items.Add(item);
-        menu.Opened += (_, _) => dialogOpen = true; menu.Closed += (_, _) => dialogOpen = false;
+        StyleMenu(menu);
         return menu;
     }
     private async void Rename(string id)
@@ -335,41 +338,30 @@ public sealed partial class MainWindow : Window
     }
     private async void ChooseDestination(string id)
     {
-        dialogOpen = true;
         try
         {
-            string? destination = null;
-            var path = new TextBlock { TextWrapping = TextWrapping.Wrap };
-            var list = new ListView { Height = 280, SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true };
-            var back = new Button { Content = "返回上一级" };
-            var dialog = new ContentDialog { Title = "移动“" + VM.Name(id) + "”", PrimaryButtonText = "移到这里", CloseButtonText = "取消", XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme };
-            void Refresh()
-            {
-                path.Text = destination is null ? "主界面" : "主界面 / " + string.Join(" / ", VM.Layout.Ancestors(destination).Append(VM.Folder(destination)!).Select(f => f.Name));
-                back.IsEnabled = destination is not null;
-                list.Items.Clear();
-                foreach (var child in VM.Layout.Children(destination)) if (VM.Folder(child) is { } f && VM.Layout.CanMove(id, f.Id)) list.Items.Add(new ListViewItem { Content = "📁  " + f.Name, Tag = f.Id });
-                dialog.IsPrimaryButtonEnabled = VM.Layout.CanMove(id, destination);
-            }
-            back.Click += (_, _) => { destination = destination is null ? null : VM.Layout.Parent(destination); Refresh(); };
-            list.ItemClick += (_, e) => { destination = (string)((ListViewItem)e.ClickedItem).Tag; Refresh(); };
-            var panel = new StackPanel { Spacing = 12 }; panel.Children.Add(path); panel.Children.Add(back); panel.Children.Add(list); dialog.Content = panel; Refresh();
-            if (await dialog.ShowAsync() == ContentDialogResult.Primary) { CommitFolderTitle(); VM.MoveForUser(id, destination); }
+            var picker = CreateDestinationPicker(id, VM.Layout, VM.Name(id));
+            if (await ShowLauncherDialogAsync(picker.Dialog) == ContentDialogResult.Primary)
+            { CommitFolderTitle(); VM.MoveForUser(id, picker.Destination); }
         }
-        finally { dialogOpen = false; }
+        catch (Exception ex) { VM.Report("移动失败：" + ex.Message); }
     }
     private async Task<string?> Prompt(string title, string value)
     {
-        dialogOpen = true;
-        try { var field = new TextBox { Text = value, MaxLength = 60 }; var dialog = new ContentDialog { Title = title, Content = field, PrimaryButtonText = "保存", CloseButtonText = "取消", DefaultButton = ContentDialogButton.Primary, XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme }; return await dialog.ShowAsync() == ContentDialogResult.Primary && !string.IsNullOrWhiteSpace(field.Text) ? field.Text.Trim() : null; }
-        finally { dialogOpen = false; }
+        var field = new TextBox { Text = value, MaxLength = 60, Header = "名称", PlaceholderText = "输入名称", MinWidth = 240 };
+        var dialog = CreateLauncherDialog(title, field, "保存");
+        dialog.IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(value);
+        field.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(field.Text);
+        dialog.Opened += (_, _) => { field.Focus(FocusState.Programmatic); field.SelectAll(); };
+        return await ShowLauncherDialogAsync(dialog) == ContentDialogResult.Primary ? field.Text.Trim() : null;
     }
     public async Task AddApplicationAsync(nint? owner = null)
     {
-        dialogOpen = true;
+        if (filePickerOpen || activeDialog is not null) return;
+        filePickerOpen = true;
         try { var picker = new FileOpenPicker(); InitializeWithWindow.Initialize(picker, owner ?? hwnd); picker.FileTypeFilter.Add(".exe"); picker.FileTypeFilter.Add(".lnk"); var file = await picker.PickSingleFileAsync(); if (file is not null) await VM.AddAsync(file.Path); }
         catch (Exception ex) { VM.Report("添加失败：" + ex.Message); }
-        finally { dialogOpen = false; }
+        finally { filePickerOpen = false; }
     }
     private void RenderFolder()
     {

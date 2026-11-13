@@ -13,7 +13,7 @@ public sealed class ImageCache
     private readonly SemaphoreSlim throttle = new(4);
     public async Task<string?> IconAsync(AppEntry app)
     {
-        var directory = Path.Combine(StateStore.DataDirectory, "icons-v4");
+        var directory = Path.Combine(StateStore.DataDirectory, "icons-v5");
         Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, app.IconKey + ".png");
         if (File.Exists(path)) return path;
@@ -50,7 +50,11 @@ public sealed class ImageCache
             string location = app.IconLocation;
             int separator = location.LastIndexOf(',');
             if (separator >= 0 && int.TryParse(location[(separator + 1)..].Trim(), out var parsed))
-            { source = location[..separator]; index = parsed; }
+            {
+                // Shell links commonly expose ",0" when no custom icon is set.
+                // Keep the executable as the source instead of requesting a framed Shell image.
+                if (!string.IsNullOrWhiteSpace(location[..separator])) { source = location[..separator]; index = parsed; }
+            }
             else source = location;
         }
         source = Environment.ExpandEnvironmentVariables(source.Trim().Trim('"'));

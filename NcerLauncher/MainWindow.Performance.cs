@@ -41,6 +41,7 @@ public sealed partial class MainWindow
         benchmarkStarted = true;
         await Task.Delay(2000);
         var results = new List<object>();
+        bool footerInsetStable = true;
         for (int i = 0; i < 10; i++)
         {
             HideLauncher(); await transition.Completion; await Task.Delay(40);
@@ -52,6 +53,8 @@ public sealed partial class MainWindow
             CompositionTarget.Rendering += handler;
             ShowLauncher(); double showCallMs = timer.Elapsed.TotalMilliseconds;
             await Task.WhenAny(nextFrame.Task, Task.Delay(1200));
+            Root.UpdateLayout();
+            footerInsetStable &= Math.Abs(StatusText.TransformToVisual(Root).TransformPoint(new Windows.Foundation.Point()).X - 32) < 1;
             CompositionTarget.Rendering -= handler;
             await transition.Completion;
             double transitionCompleteMs = timer.Elapsed.TotalMilliseconds;
@@ -59,6 +62,17 @@ public sealed partial class MainWindow
                 GridRebuilds = renderRebuildCount - rebuilds, IconsCreated = iconCreateCount - icons, ImageDecodes = imageDecodeCount - decodes, WallpaperLookups = wallpaperLookupCount - lookups });
         }
         var checks = new Dictionary<string, bool>();
+        checks["FooterKeepsLeftInsetAcrossReopens"] = footerInsetStable;
+        string footerText = StatusText.Text;
+        foreach (string text in new[] { "1 个应用", "9999 个应用", new string('长', 180) })
+        {
+            StatusText.Text = text; Root.UpdateLayout();
+            var origin = StatusText.TransformToVisual(Root).TransformPoint(new Windows.Foundation.Point());
+            footerInsetStable &= Math.Abs(origin.X - 32) < 1 && StatusText.ActualWidth <= 350.5;
+        }
+        StatusText.Text = footerText;
+        checks["FooterKeepsInsetWhenStatusLengthChanges"] = footerInsetStable;
+        foreach (var check in await VerifyDialogsAsync()) checks[check.Key] = check.Value;
         foreach (var check in await VerifySortingIntegrationAsync()) checks[check.Key] = check.Value;
         if (VM.Apps.FirstOrDefault() is { } menuApp)
         {
@@ -102,7 +116,9 @@ public sealed partial class MainWindow
             BeginFolderTitleEdit(); FolderTitle.Text = "   "; EndFolderTitleEdit(true);
             checks["BlankTitleRetainsOriginal"] = VM.Name(testFolder) == originalName;
             checks["TitleHasNoClearButton"] = FindPart<Microsoft.UI.Xaml.Controls.Button>(FolderTitle, "DeleteButton") is null;
-            checks["FolderBackgroundTranslucent"] = FolderPanel.Background is SolidColorBrush folderBackground && folderBackground.Color.A == 235 && folderBackground.Color.R == folderBackground.Color.G && folderBackground.Color.G == folderBackground.Color.B;
+            checks["FolderBackgroundUsesNeutralGlassOrAccessibleFallback"] = FolderPanel.Background is AcrylicBrush glass
+                ? glass.TintColor.R == glass.TintColor.G && glass.TintColor.G == glass.TintColor.B && glass.TintOpacity < .2
+                : FolderPanel.Background is SolidColorBrush;
             CloseFolder(); OpenFolder(testFolder); CloseFolder(); await Task.Delay(100);
             checks["CanceledFolderOpenStaysClosed"] = FolderOverlay.Visibility == Microsoft.UI.Xaml.Visibility.Collapsed;
         }

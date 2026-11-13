@@ -35,6 +35,16 @@ public sealed partial class SettingsWindow
             navigation.SelectedItem = navigation.MenuItems[2];
             await Check("AppManagementPageLeftAligned", true, false);
             await owner.SaveUiSnapshotAsync("sorting-settings-0.3.0", navigation);
+            navigation.SelectedItem = navigation.FooterMenuItems[0];
+            await Check("AboutPageLeftAligned", true, false);
+            results["AboutShowsAppVersionAndDataLocation"] = body.Children.OfType<Microsoft.UI.Xaml.Controls.TextBlock>().Any(t => t.Text.StartsWith("版本 "))
+                && body.Children.OfType<Microsoft.UI.Xaml.Controls.TextBlock>().Any(t => t.Text == Core.StateStore.DataDirectory);
+            foreach (var theme in new[] { ElementTheme.Light, ElementTheme.Dark })
+            {
+                navigation.RequestedTheme = body.RequestedTheme = theme;
+                navigation.UpdateLayout(); await Task.Delay(100);
+                await owner.SaveUiSnapshotAsync("about-" + theme.ToString().ToLowerInvariant(), navigation);
+            }
         }
         finally { Close(); }
         return results;

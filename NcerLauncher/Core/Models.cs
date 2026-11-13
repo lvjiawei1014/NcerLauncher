@@ -40,7 +40,7 @@ public sealed class LauncherState
     public string Theme { get; set; } = "Default";
     public int IconSize { get; set; } = 72;
     public bool ShowIconBackground { get; set; }
-    public uint HotkeyModifiers { get; set; } = 3;
+    public uint HotkeyModifiers { get; set; } = 1;
     public uint HotkeyKey { get; set; } = 32;
     public bool StartWithWindows { get; set; }
 }

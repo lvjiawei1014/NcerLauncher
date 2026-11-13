@@ -38,6 +38,10 @@ public sealed partial class MainWindow
             checks["DragSelectsManualModeAndKeepsChosenPosition"] = !vm.Ordering.IsSmart(null) && vm.VisibleOrder.SequenceEqual(["a", "b"]);
             vm.SetSmartSort(null, true);
             checks["MenuRestoresSmartOrder"] = vm.VisibleOrder.SequenceEqual(["b", "a"]);
+            checks["RestoringSmartSortReplacesManualStatus"] = vm.Status == "当前目录已恢复智能排序。";
+            vm.SetSmartSort(null, false);
+            checks["SelectingManualSortUpdatesStatus"] = vm.Status.Contains("已切换为手动排序");
+            vm.SetSmartSort(null, true);
             await vm.Usage.FlushAsync();
             var restarted = new LauncherViewModel(directory, new DiagnosticLauncher(false), null);
             checks["RestartRetainsSmartUsagePreferences"] = restarted.VisibleOrder.First() == "b" && restarted.Ordering.IsSmart(null);

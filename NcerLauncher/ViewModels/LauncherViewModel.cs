@@ -77,7 +77,11 @@ public sealed class LauncherViewModel : INotifyPropertyChanged
     private string DisplayOrderSignature() => string.Join("|", new string?[] { null }.Concat(State.Folders.Select(f => (string?)f.Id)).Select(p => string.Join(",", OrderedChildren(p))));
     public void TogglePin(string id) { Ordering.TogglePin(id, Usage.Snapshot().Now); Save(); }
     public void SetSmartSort(string? parent, bool smart)
-    { if (smart) Ordering.SetSmart(parent); else Ordering.SetManual(parent); Save(); }
+    {
+        if (smart) Ordering.SetSmart(parent); else Ordering.SetManual(parent);
+        Report(smart ? "当前目录已恢复智能排序。" : "当前目录已切换为手动排序，可在菜单中恢复智能排序。");
+        Save();
+    }
     public void MoveForUser(string id, string? parent, string? before = null, bool reorder = false)
     {
         if (!Layout.CanMove(id, parent) || id == before) return;

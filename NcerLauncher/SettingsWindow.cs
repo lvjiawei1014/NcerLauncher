@@ -24,6 +24,7 @@ public sealed partial class SettingsWindow : Window
         AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(work.X + (work.Width - width) / 2, work.Y + (work.Height - height) / 2, width, height));
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
         foreach (var (title, glyph) in new[] { ("常规", Symbol.Setting), ("外观", Symbol.Pictures), ("应用管理", Symbol.AllApps) }) navigation.MenuItems.Add(new NavigationViewItem { Content = title, Icon = new SymbolIcon(glyph) });
+        navigation.FooterMenuItems.Add(new NavigationViewItem { Content = "关于", Icon = new SymbolIcon(Symbol.Help) });
         navigation.Content = new ScrollViewer { Content = body, HorizontalContentAlignment = HorizontalAlignment.Stretch, HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         navigation.SelectionChanged += (_, _) => Render(); Content = navigation; navigation.SelectedItem = navigation.MenuItems[0];
         owner.VM.Changed += OnChanged;
@@ -75,7 +76,7 @@ public sealed partial class SettingsWindow : Window
             size.ValueChanged += (_, _) => { owner.VM.State.IconSize = (int)size.Value; owner.VM.Save(); }; body.Children.Add(size);
             body.Children.Add(new TextBlock { Text = "背景使用所在显示器的模糊壁纸。动画、透明度与高对比度遵循 Windows 辅助功能设置。", TextWrapping = TextWrapping.Wrap, Opacity = .65 });
         }
-        else
+        else if (navigation.SelectedItem == navigation.MenuItems[2])
         {
             Heading("应用管理", $"已发现 {owner.VM.Apps.Count} 个应用。隐藏应用不会卸载软件。");
             var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
@@ -104,6 +105,29 @@ public sealed partial class SettingsWindow : Window
             }
             if (owner.VM.State.Hidden.Count == 0) body.Children.Add(new TextBlock { Text = "没有隐藏的应用", Opacity = .6 });
         }
+        else RenderAbout();
         body.Children.Add(notice);
+    }
+
+    private void RenderAbout()
+    {
+        Heading("关于", "随时打开应用，让桌面保持简洁。");
+        body.Children.Add(new Image
+        {
+            Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.png"))),
+            Width = 96, Height = 96, HorizontalAlignment = HorizontalAlignment.Left
+        });
+        body.Children.Add(new TextBlock { Text = "NcerLauncher", FontSize = 24, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        var version = typeof(App).Assembly.GetName().Version;
+        body.Children.Add(new TextBlock { Text = $"版本 {version?.ToString(3) ?? "未知"}", IsTextSelectionEnabled = true, Opacity = .7 });
+        body.Children.Add(new TextBlock { Text = "为 Windows 11 打造的应用启动台。支持拼音搜索、文件夹整理、置顶与常用应用智能排序。", TextWrapping = TextWrapping.Wrap });
+        body.Children.Add(new TextBlock { Text = "数据与隐私", FontSize = 18, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        body.Children.Add(new TextBlock { Text = "设置、布局与使用记录保存在本机。使用记录仅用于应用排序，隐藏应用不会卸载软件。", TextWrapping = TextWrapping.Wrap, Opacity = .7 });
+        body.Children.Add(new TextBlock { Text = Core.StateStore.DataDirectory, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, Opacity = .7 });
+        body.Children.Add(Button("打开数据文件夹", () =>
+        {
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Core.StateStore.DataDirectory) { UseShellExecute = true }); }
+            catch (Exception ex) { notice.Text = "无法打开数据文件夹：" + ex.Message; }
+        }));
     }
 }
