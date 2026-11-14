@@ -1,6 +1,6 @@
 namespace NcerLauncher.Core;
 
-/// <summary>Owns the tree; Children/Order are ordered edges, ParentId is maintained for navigation.</summary>
+/// <summary>Owns the launcher layout: root folders contain applications only.</summary>
 public sealed class LayoutService(LauncherState state)
 {
     public FolderEntry? Folder(string id) => state.Folders.FirstOrDefault(f => f.Id == id);
@@ -14,7 +14,7 @@ public sealed class LayoutService(LauncherState state)
         return result;
     }
     public string DisplayPath(string id) => string.Join(" / ", Ancestors(id).Select(f => f.Name));
-    public bool CanMove(string id, string? parent) => id != parent && (parent is null || Folder(parent) is not null && !Ancestors(parent).Any(f => f.Id == id));
+    public bool CanMove(string id, string? parent) => id != parent && (parent is null || Folder(id) is null && Folder(parent) is not null && Parent(parent) is null);
     public bool MoveInto(string id, string? parent, string? before = null, bool manual = true)
     {
         if (!CanMove(id, parent) || id == before) return false;
@@ -40,6 +40,7 @@ public sealed class LayoutService(LauncherState state)
     }
     public string CreateFolder(string name, string child)
     {
+        if (Folder(child) is not null || Parent(child) is not null) throw new InvalidOperationException("只能在主界面使用应用创建文件夹。");
         string? parent = Parent(child); var siblings = Children(parent); int index = siblings.IndexOf(child);
         var folder = new FolderEntry { Name = name, ParentId = parent, Children = [child] };
         Detach(child); state.Folders.Add(folder); siblings.Insert(Math.Clamp(index, 0, siblings.Count), folder.Id);
@@ -49,9 +50,9 @@ public sealed class LayoutService(LauncherState state)
     }
     public string? Group(string source, string target)
     {
-        if (source == target) return null;
+        if (source == target || Folder(source) is not null) return null;
         if (Folder(target) is not null) return MoveInto(source, target) ? target : null;
-        if (Folder(source) is not null) return null;
+        if (Parent(target) is not null) return null;
         var id = CreateFolder("新建文件夹", target); MoveInto(source, id); return id;
     }
     public void Reconcile(IEnumerable<string> ids)
@@ -70,7 +71,29 @@ public sealed class LayoutService(LauncherState state)
         // Recover orphaned folders from older or interrupted writes.
         foreach (var folder in state.Folders.ToArray()) if (!visited.Contains(folder.Id)) { state.Order.Add(folder.Id); visited.Add(folder.Id); folder.ParentId = null; Visit(folder.Children, folder.Id); }
         foreach (string id in available) if (!visited.Contains(id)) state.Order.Add(id);
-        Cleanup();
+        FlattenFolders(); Cleanup();
+    }
+    private void FlattenFolders()
+    {
+        var removed = new Dictionary<string, string>();
+        foreach (var root in state.Order.Select(Folder).OfType<FolderEntry>().ToArray())
+        {
+            var apps = new List<string>();
+            void Collect(FolderEntry folder)
+            {
+                foreach (var id in folder.Children)
+                    if (Folder(id) is { } nested) { removed[id] = root.Id; Collect(nested); }
+                    else apps.Add(id);
+            }
+            Collect(root); root.Children = apps; root.ParentId = null;
+            if (state.Version < 3 && root.SourcePath is null)
+                foreach (var id in apps) state.PlacementOverrides.TryAdd(id, root.Id);
+        }
+        foreach (var (id, parent) in state.PlacementOverrides.ToArray())
+            if (removed.ContainsKey(id)) state.PlacementOverrides.Remove(id);
+            else if (parent is not null && removed.TryGetValue(parent, out var top)) state.PlacementOverrides[id] = top;
+        state.Folders.RemoveAll(f => removed.ContainsKey(f.Id));
+        foreach (var id in removed.Keys) { state.Pins.Remove(id); state.DirectorySmartSort.Remove(id); }
     }
     public void ReconcileCatalog(IEnumerable<AppEntry> entries)
     {
@@ -92,9 +115,9 @@ public sealed class LayoutService(LauncherState state)
         foreach (var app in apps.Values)
         {
             var path = app.PreferredSource?.DirectorySegments ?? [];
-            for (int length = 1; length <= path.Length; length++)
+            if (path.Length > 0)
             {
-                var key = string.Join("/", path[..length]);
+                var key = path[0];
                 sourceCounts[key] = sourceCounts.GetValueOrDefault(key) + 1;
             }
         }
@@ -107,22 +130,19 @@ public sealed class LayoutService(LauncherState state)
                 continue;
             }
             var segments = apps[id].PreferredSource?.DirectorySegments ?? [];
-            if (segments.Length > 0 && sourceCounts.GetValueOrDefault(string.Join("/", segments)) == 1)
+            if (segments.Length > 0 && sourceCounts.GetValueOrDefault(segments[0]) == 1)
                 segments = [];
-            string? parent = segments.Length == 0 ? null : EnsureSourceFolder(segments);
+            string? parent = segments.Length == 0 ? null : EnsureSourceFolder([segments[0]]);
             if (Parent(id) != parent) MoveInto(id, parent, manual: false);
         }
-        state.Version = 2; state.SourceLayoutInitialized = true; Cleanup();
+        state.Version = 3; state.SourceLayoutInitialized = true; Cleanup();
     }
     private string EnsureSourceFolder(string[] segments)
     {
         string path = string.Join("/", segments).ToUpperInvariant();
         string id = "source:" + AppIdentity.Hash(path);
         if (Folder(id) is not null) return id;
-        string? parent;
-        if (state.PlacementOverrides.TryGetValue(id, out var manualParent)) parent = manualParent is not null && Folder(manualParent) is null ? null : manualParent;
-        else parent = segments.Length > 1 ? EnsureSourceFolder(segments[..^1]) : null;
-        var folder = new FolderEntry { Id = id, SourcePath = path, Name = state.Aliases.GetValueOrDefault(id, segments[^1]), ParentId = parent };
-        state.Folders.Add(folder); Children(parent).Add(id); return id;
+        var folder = new FolderEntry { Id = id, SourcePath = path, Name = state.Aliases.GetValueOrDefault(id, segments[0]) };
+        state.Folders.Add(folder); state.Order.Add(id); return id;
     }
 }

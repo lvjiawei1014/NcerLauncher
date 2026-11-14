@@ -15,9 +15,8 @@ public sealed partial class MainWindow
         var state = new LauncherState
         {
             Order = ["app", "one", "two"],
-            Folders = [new() { Id = "one", Name = "同名文件夹", Children = ["nested"] },
-                new() { Id = "two", Name = "同名文件夹", Children = ["other"] },
-                new() { Id = "nested", Name = "子文件夹", ParentId = "one", Children = ["existing"] }]
+            Folders = [new() { Id = "one", Name = "同名文件夹", Children = ["existing"] },
+                new() { Id = "two", Name = "同名文件夹", Children = ["other"] }]
         };
         var layout = new LayoutService(state);
         var picker = CreateDestinationPicker("app", layout, "测试应用");
@@ -42,7 +41,7 @@ public sealed partial class MainWindow
                 if (peer?.GetPattern(PatternInterface.Invoke) is not IInvokeProvider invoke) throw new InvalidOperationException("控件未提供调用模式");
                 invoke.Invoke(); await Task.Delay(120);
             }
-            async Task Enter(string id)
+            async Task Enter(string? id)
             {
                 var item = picker.List.Items.OfType<FolderDestination>().Single(f => f.Id == id);
                 picker.List.ScrollIntoView(item); picker.List.UpdateLayout();
@@ -50,19 +49,19 @@ public sealed partial class MainWindow
             }
             await Enter("two");
             checks["DuplicateFolderNamesUseDistinctIds"] = picker.Destination == "two";
-            await Invoke(picker.Back);
-            checks["DestinationBackReturnsToRoot"] = picker.Destination is null;
-            await Enter("one"); await Enter("nested");
-            checks["NativeItemClickNavigatesNestedFoldersWithoutCrash"] = picker.Destination == "nested";
+            await Enter(null);
+            checks["DestinationCanSelectRoot"] = picker.Destination is null;
+            await Enter("one");
+            checks["NativeItemClickSelectsFlatFolderWithoutCrash"] = picker.Destination == "one" && picker.List.Items.Count == 3;
             checks["BrowsingDoesNotMoveApplication"] = state.Order.Contains("app");
             await SaveUiSnapshotAsync("move-dialog", picker.Dialog);
             var primary = FindPart<Button>(picker.Dialog, "PrimaryButton") ?? throw new InvalidOperationException("未找到移动按钮");
             await Invoke(primary);
             var result = await show.WaitAsync(TimeSpan.FromSeconds(5));
             if (result == ContentDialogResult.Primary) layout.MoveInto("app", picker.Destination);
-            checks["ConfirmMovesOnlyToChosenNestedFolder"] = result == ContentDialogResult.Primary && layout.Parent("app") == "nested";
+            checks["ConfirmMovesOnlyToChosenFolder"] = result == ContentDialogResult.Primary && layout.Parent("app") == "one";
             var movingFolder = CreateDestinationPicker("one", layout, "同名文件夹");
-            checks["DestinationPickerExcludesSelf"] = movingFolder.List.Items.OfType<FolderDestination>().All(f => f.Id != "one");
+            checks["FoldersHaveNoFolderDestinations"] = movingFolder.List.Items.OfType<FolderDestination>().All(f => f.Id is null);
         }
         finally { picker.Dialog.Hide(); await show; }
         checks["DialogStateClearedAfterConfirmation"] = activeDialog is null;

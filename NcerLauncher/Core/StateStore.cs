@@ -22,9 +22,11 @@ public sealed class StateStore : IStateStore
             try
             {
                 var state = JsonSerializer.Deserialize<LauncherState>(File.ReadAllText(candidate)) ?? throw new JsonException();
-                if (state.Version is not (1 or 2) || state.Order is null || state.Folders is null || state.Hidden is null || state.Aliases is null || state.ManualApps is null || state.PlacementOverrides is null || state.Folders.Any(f => f.Children is null)) throw new JsonException("不支持的配置格式");
+                if (state.Version is not (1 or 2 or 3) || state.Order is null || state.Folders is null || state.Hidden is null || state.Aliases is null || state.ManualApps is null || state.PlacementOverrides is null || state.Folders.Any(f => f.Children is null)) throw new JsonException("不支持的配置格式");
+                if (state.Version < 3 && !File.Exists(path + ".pre-flat-backup")) File.Copy(candidate, path + ".pre-flat-backup");
                 if (state.Version == 1 && !File.Exists(path + ".v1-backup")) File.Copy(candidate, path + ".v1-backup");
                 state.IconSize = Math.Clamp(state.IconSize, 56, 96);
+                state.NameFontSize = Math.Clamp(state.NameFontSize, 10, 24);
                 state.DirectorySmartSort ??= [];
                 state.Pins ??= [];
                 foreach (var pin in state.Pins.Where(p => p.Value is null || p.Value.PinnedUtc == default).Select(p => p.Key).ToArray()) state.Pins.Remove(pin);

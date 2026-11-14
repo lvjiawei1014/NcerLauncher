@@ -74,6 +74,8 @@ public sealed partial class SettingsWindow : Window
             body.Children.Add(iconBackground);
             var size = new Slider { Header = "图标大小", Minimum = 56, Maximum = 96, StepFrequency = 8, Value = owner.VM.State.IconSize, Width = 320, HorizontalAlignment = HorizontalAlignment.Left };
             size.ValueChanged += (_, _) => { owner.VM.State.IconSize = (int)size.Value; owner.VM.Save(); }; body.Children.Add(size);
+            var nameSize = new Slider { Header = "应用和文件夹名称字体大小", Minimum = 10, Maximum = 24, StepFrequency = 1, Value = owner.VM.State.NameFontSize, Width = 320, HorizontalAlignment = HorizontalAlignment.Left };
+            nameSize.ValueChanged += (_, _) => { owner.VM.State.NameFontSize = (int)nameSize.Value; owner.VM.Save(); }; body.Children.Add(nameSize);
             body.Children.Add(new TextBlock { Text = "背景使用所在显示器的模糊壁纸。动画、透明度与高对比度遵循 Windows 辅助功能设置。", TextWrapping = TextWrapping.Wrap, Opacity = .65 });
         }
         else if (navigation.SelectedItem == navigation.MenuItems[2])

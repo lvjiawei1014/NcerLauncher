@@ -49,6 +49,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        InitializeQuickSettings();
         ApplyInputAndFolderAppearance(false, accessibility.HighContrast || !ui.AdvancedEffectsEnabled);
         hwnd = WindowNative.GetWindowHandle(this);
         Native.SHQueryUserNotificationState(out notificationStateBefore);
@@ -187,6 +188,8 @@ public sealed partial class MainWindow : Window
     private void Render()
     {
         if (!loaded) return;
+        double tileHeight = Math.Max(140, VM.State.IconSize + NameHeight + 22);
+        rows = Math.Clamp((int)((Root.ActualHeight - 210) / tileHeight), 1, 5);
         var key = (visualRevision, page, SearchBox.Text, columns, rows, Root.ActualWidth, Root.ActualHeight);
         if (renderKey == key) return;
         renderKey = key;
@@ -202,7 +205,7 @@ public sealed partial class MainWindow : Window
         AppGrid.Children.Clear(); AppGrid.RowDefinitions.Clear(); AppGrid.ColumnDefinitions.Clear(); tiles = [];
         for (int i = 0; i < columns; i++) AppGrid.ColumnDefinitions.Add(new ColumnDefinition());
         int displayRows = Searching ? Math.Max(1, (displayed.Count + columns - 1) / columns) : rows;
-        for (int i = 0; i < displayRows; i++) AppGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(Math.Clamp((Root.ActualHeight - 210) / rows, 120, 156)) });
+        for (int i = 0; i < displayRows; i++) AppGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(Math.Max(tileHeight, Math.Min((Root.ActualHeight - 210) / rows, 200))) });
         for (int i = 0; i < displayed.Count; i++)
         {
             var tile = CreateTile(displayed[i], false); Grid.SetRow(tile, i / columns); Grid.SetColumn(tile, i % columns); AppGrid.Children.Add(tile); tiles.Add(tile);
@@ -228,7 +231,7 @@ public sealed partial class MainWindow : Window
         iconHost.Children.Add(CreateIcon(id, size));
         if (VM.State.Pins.ContainsKey(id)) iconHost.Children.Add(new FontIcon { Glyph = "\uE718", FontSize = 12, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false });
         panel.Children.Add(iconHost);
-        var text = new TextBlock { Text = VM.Name(id), FontSize = 14, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis, Width = 120, Height = 40 };
+        var text = new TextBlock { Text = VM.Name(id), FontSize = VM.State.NameFontSize, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis, Width = 120, Height = NameHeight };
         panel.Children.Add(text);
         if (Searching) { var name = VM.FolderName(id); var path = new TextBlock { Text = name, FontSize = 11, Opacity = .6, TextAlignment = TextAlignment.Center, MaxWidth = 120, Height = 16, TextTrimming = TextTrimming.CharacterEllipsis }; ToolTipService.SetToolTip(path, name); panel.Children.Add(path); }
         var button = new Button { Content = panel, Tag = id, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Width = 140, Padding = new Thickness(7), Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(14), CanDrag = !Searching, AllowDrop = !Searching };
@@ -244,7 +247,7 @@ public sealed partial class MainWindow : Window
             edgeDirection = 0; edgeTimer.Stop();
             e.AcceptedOperation = DataPackageOperation.Move; e.Handled = true;
             var point = e.GetPosition(button);
-            bool center = point.X > 35 && point.X < 105 && (VM.Folder(id) is not null ? VM.Layout.CanMove(dragId, id) : VM.Folder(dragId) is null);
+            bool center = point.X > 35 && point.X < 105 && (VM.Folder(id) is not null ? VM.Layout.CanMove(dragId, id) : !inFolder && VM.Folder(dragId) is null);
             if (!center) { hoverTarget = null; button.BorderThickness = new Thickness(0); return; }
             if (hoverTarget != id) { hoverTarget = id; hoverStarted = DateTime.UtcNow; }
             bool group = VM.Folder(id) is not null || (DateTime.UtcNow - hoverStarted).TotalMilliseconds >= 600;
@@ -257,7 +260,7 @@ public sealed partial class MainWindow : Window
             if (dragId is null || dragId == id || Searching) return;
             e.Handled = true;
             var source = dragId;
-            bool group = hoverTarget == id && (VM.Folder(id) is not null ? VM.Layout.CanMove(source, id) : VM.Folder(source) is null && (DateTime.UtcNow - hoverStarted).TotalMilliseconds >= 600);
+            bool group = hoverTarget == id && (VM.Folder(id) is not null ? VM.Layout.CanMove(source, id) : !inFolder && VM.Folder(source) is null && (DateTime.UtcNow - hoverStarted).TotalMilliseconds >= 600);
             EndDrag();
             if (group) { VM.Layout.Group(source, id); VM.Save(); }
             else VM.MoveForUser(source, inFolder ? folderId : null, id, true);
@@ -303,8 +306,8 @@ public sealed partial class MainWindow : Window
         Item(VM.State.Pins.ContainsKey(id) ? "取消置顶" : "置顶", () => VM.TogglePin(id));
         var container = VM.Layout.Parent(id);
         Item(VM.Ordering.IsSmart(container) ? "当前目录改为手动排序" : "当前目录恢复智能排序", () => VM.SetSmartSort(container, !VM.Ordering.IsSmart(container)));
-        Item("移动到文件夹…", () => ChooseDestination(id));
-        Item("新建文件夹…", () => CreateFolder(id));
+        if (VM.Folder(id) is null) Item("移动到文件夹…", () => ChooseDestination(id));
+        if (VM.Folder(id) is null && container is null) Item("新建文件夹…", () => CreateFolder(id));
         if (VM.Layout.Parent(id) is not null) Item("移回主界面", () => VM.MoveForUser(id, null));
         if (VM.Folder(id) is null)
         {
@@ -333,11 +336,13 @@ public sealed partial class MainWindow : Window
     }
     private async void CreateFolder(string id)
     {
+        if (VM.Folder(id) is not null || VM.Layout.Parent(id) is not null) return;
         var name = await Prompt("新建文件夹", "新建文件夹"); if (name is null) return;
         VM.Layout.CreateFolder(name, id); VM.Save();
     }
     private async void ChooseDestination(string id)
     {
+        if (VM.Folder(id) is not null) return;
         try
         {
             var picker = CreateDestinationPicker(id, VM.Layout, VM.Name(id));
@@ -367,14 +372,6 @@ public sealed partial class MainWindow : Window
     {
         SizeFolderPanel();
         if (folderId is null || VM.Folder(folderId) is not { } folder) { CloseFolder(); return; }
-        FolderBreadcrumbs.Children.Clear();
-        var home = new Button { Content = "主界面", Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0) }; home.Click += (_, _) => CloseFolder(); FolderBreadcrumbs.Children.Add(home);
-        foreach (var ancestor in VM.Layout.Ancestors(folder.Id).Append(folder))
-        {
-            FolderBreadcrumbs.Children.Add(new TextBlock { Text = "›", VerticalAlignment = VerticalAlignment.Center, Opacity = .5 });
-            var crumb = new Button { Content = ancestor.Name, MaxWidth = 160, Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0) };
-            ToolTipService.SetToolTip(crumb, ancestor.Name); crumb.Click += (_, _) => ActivateTile(ancestor.Id); FolderBreadcrumbs.Children.Add(crumb);
-        }
         FolderTitleText.Text = folder.Name;
         FolderTitleDisplay.ContextFlyout = BuildDirectoryMenu(folder.Id);
         if (!editingFolderTitle) FolderTitle.Text = folder.Name;
@@ -420,11 +417,9 @@ public sealed partial class MainWindow : Window
     private void FolderOutside_Tapped(object sender, TappedRoutedEventArgs e) { CloseFolder(); e.Handled = true; }
     private void FolderPanel_Tapped(object sender, TappedRoutedEventArgs e) => e.Handled = true;
     private void FolderTitle_LostFocus(object sender, RoutedEventArgs e) => DeferFolderTitleCommit();
-    private void BackFolder() { if (folderId is not null && VM.Layout.Parent(folderId) is { } parent) ActivateTile(parent); else CloseFolder(); }
-    private void FolderBack_Click(object sender, RoutedEventArgs e) => BackFolder();
+    private void BackFolder() => CloseFolder();
     private void CloseFolder_Click(object sender, RoutedEventArgs e) => CloseFolder();
     private async void Add_Click(object sender, RoutedEventArgs e) => await AddApplicationAsync();
-    private void Settings_Click(object sender, RoutedEventArgs e) => OpenSettings();
     public void OpenSettings() { HideLauncher(); if (settings is null) { settings = new SettingsWindow(this); settings.Closed += (_, _) => settings = null; } settings.Activate(); }
     private void Root_DragOver(object sender, DragEventArgs e)
     {

@@ -39,6 +39,7 @@ public sealed class LauncherState
     public List<AppEntry> ManualApps { get; set; } = [];
     public string Theme { get; set; } = "Default";
     public int IconSize { get; set; } = 72;
+    public int NameFontSize { get; set; } = 14;
     public bool ShowIconBackground { get; set; }
     public uint HotkeyModifiers { get; set; } = 1;
     public uint HotkeyKey { get; set; } = 32;

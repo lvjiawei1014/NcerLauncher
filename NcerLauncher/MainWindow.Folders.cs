@@ -41,20 +41,21 @@ public sealed partial class MainWindow
         SearchBox.Resources["TextControlBorderThemeThicknessFocused"] = new Thickness(1);
         SearchBox.Background = background; SearchBox.BorderBrush = border; SearchBox.BorderThickness = new Thickness(1);
         FolderPanel.Background = CreatePopupBackground(light, opaque);
-        foreach (var button in new[] { FolderBackButton, FolderCloseButton })
+        foreach (var button in new[] { FolderCloseButton })
         {
             if (accessibility.HighContrast) { button.Resources.Remove("ButtonBackgroundPointerOver"); button.Resources.Remove("ButtonBackgroundPressed"); continue; }
             button.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(Windows.UI.Color.FromArgb(28, light ? (byte)0 : (byte)255, light ? (byte)0 : (byte)255, light ? (byte)0 : (byte)255));
             button.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Windows.UI.Color.FromArgb(42, light ? (byte)0 : (byte)255, light ? (byte)0 : (byte)255, light ? (byte)0 : (byte)255));
         }
     }
-    private double FolderRowHeight => Math.Max(140, VM.State.IconSize + 62);
+    private double NameHeight => Math.Max(40, VM.State.NameFontSize * 2.8);
+    private double FolderRowHeight => Math.Max(140, VM.State.IconSize + NameHeight + 22);
     private void SizeFolderPanel()
     {
         if (Root.ActualWidth <= 0 || Root.ActualHeight <= 0) return;
         FolderPanel.Width = Math.Min(640, Math.Max(280, Root.ActualWidth - 48));
         FolderPanel.MaxHeight = Math.Max(200, Root.ActualHeight - 80);
-        FolderPanel.Height = Math.Min(FolderPanel.MaxHeight, 176 + 3 * FolderRowHeight);
+        FolderPanel.Height = Math.Min(FolderPanel.MaxHeight, 116 + 3 * FolderRowHeight);
     }
     private void OpenFolder(string id)
     {

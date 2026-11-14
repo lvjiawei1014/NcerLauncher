@@ -63,21 +63,17 @@ public sealed partial class MainWindow
         finally { activeDialog = null; }
     }
 
-    public sealed record FolderDestination(string Id, string Name);
-    private sealed class DestinationPicker(ContentDialog dialog, ListView list, Button back)
+    public sealed record FolderDestination(string? Id, string Name);
+    private sealed class DestinationPicker(ContentDialog dialog, ListView list)
     {
         public ContentDialog Dialog { get; } = dialog;
         public ListView List { get; } = list;
-        public Button Back { get; } = back;
         public string? Destination { get; set; }
     }
 
     private DestinationPicker CreateDestinationPicker(string id, LayoutService layout, string name)
     {
-        var path = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = .7 };
-        var empty = new TextBlock { Text = "此处没有可进入的文件夹，可直接移到这里。", TextWrapping = TextWrapping.Wrap, Opacity = .65,
-            VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center, Margin = new Thickness(16), IsHitTestVisible = false };
-        var list = new ListView { Height = 280, SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true };
+        var list = new ListView { Height = 280, SelectionMode = ListViewSelectionMode.Single, IsItemClickEnabled = true };
         list.ItemTemplate = (DataTemplate)XamlReader.Load("""
             <DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
               <Grid ColumnSpacing="12" Padding="4,10"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -86,29 +82,21 @@ public sealed partial class MainWindow
               </Grid>
             </DataTemplate>
             """);
-        var back = new Button { Content = "返回上一级", HorizontalAlignment = HorizontalAlignment.Left, Style = (Style)Root.Resources["FolderQuietButtonStyle"] };
         var panel = new StackPanel { Spacing = 16, MinWidth = 240 };
-        var listHost = new Grid(); listHost.Children.Add(list); listHost.Children.Add(empty);
-        panel.Children.Add(path); panel.Children.Add(back); panel.Children.Add(listHost);
-        var picker = new DestinationPicker(CreateLauncherDialog("移动“" + name + "”", panel, "移到这里"), list, back);
-        void Refresh()
+        panel.Children.Add(new TextBlock { Text = "选择目标位置，确认后移动。", Opacity = .7 });
+        panel.Children.Add(list);
+        var picker = new DestinationPicker(CreateLauncherDialog("移动“" + name + "”", panel, "移到这里"), list);
+        list.ItemsSource = new[] { new FolderDestination(null, "主界面") }.Concat(layout.Children(null).Select(layout.Folder).OfType<FolderEntry>()
+            .Where(f => layout.CanMove(id, f.Id)).Select(f => new FolderDestination(f.Id, f.Name))).ToArray();
+        list.SelectedIndex = 0;
+        list.SelectionChanged += (_, _) =>
         {
-            path.Text = picker.Destination is null ? "主界面" : "主界面 / " + string.Join(" / ", layout.Ancestors(picker.Destination).Append(layout.Folder(picker.Destination)!).Select(f => f.Name));
-            back.IsEnabled = picker.Destination is not null;
-            var folders = layout.Children(picker.Destination).Select(layout.Folder).OfType<FolderEntry>()
-                .Where(f => layout.CanMove(id, f.Id)).Select(f => new FolderDestination(f.Id, f.Name)).ToArray();
-            list.ItemsSource = folders;
-            empty.Visibility = folders.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-            picker.Dialog.IsPrimaryButtonEnabled = layout.CanMove(id, picker.Destination);
-        }
-        back.Click += (_, _) => { picker.Destination = picker.Destination is null ? null : layout.Parent(picker.Destination); Refresh(); };
-        list.ItemClick += (_, e) =>
-        {
-            if (e.ClickedItem is not FolderDestination target || !layout.CanMove(id, target.Id)) return;
-            // Let ListView finish dispatching the click before replacing its item collection.
-            DispatcherQueue.TryEnqueue(() => { picker.Destination = target.Id; Refresh(); });
+            if (list.SelectedItem is not FolderDestination target) return;
+            picker.Destination = target.Id;
+            picker.Dialog.IsPrimaryButtonEnabled = layout.CanMove(id, target.Id);
         };
-        Refresh();
+        list.ItemClick += (_, e) => { if (e.ClickedItem is FolderDestination target) list.SelectedItem = target; };
+        picker.Dialog.IsPrimaryButtonEnabled = layout.CanMove(id, null);
         return picker;
     }
 }

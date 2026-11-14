@@ -1,9 +1,15 @@
 <Solution>
   <Configurations>
+    <BuildType Name="Debug" />
+    <BuildType Name="Release" />
     <Platform Name="x64" />
   </Configurations>
   <Folder Name="/tests/">
-    <Project Path="tests/NcerLauncher.Tests.csproj" />
+    <Project Path="tests/NcerLauncher.Tests.csproj">
+      <Platform Project="Any CPU" />
+    </Project>
   </Folder>
-  <Project Path="NcerLauncher/NcerLauncher.csproj" />
+  <Project Path="NcerLauncher/NcerLauncher.csproj">
+    <Platform Project="x64" />
+  </Project>
 </Solution>

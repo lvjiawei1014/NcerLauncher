@@ -62,6 +62,7 @@ public sealed partial class MainWindow
                 GridRebuilds = renderRebuildCount - rebuilds, IconsCreated = iconCreateCount - icons, ImageDecodes = imageDecodeCount - decodes, WallpaperLookups = wallpaperLookupCount - lookups });
         }
         var checks = new Dictionary<string, bool>();
+        foreach (var check in await VerifyQuickSettingsAsync()) checks[check.Key] = check.Value;
         checks["FooterKeepsLeftInsetAcrossReopens"] = footerInsetStable;
         string footerText = StatusText.Text;
         foreach (string text in new[] { "1 个应用", "9999 个应用", new string('长', 180) })
@@ -95,7 +96,9 @@ public sealed partial class MainWindow
             await SaveUiSnapshotAsync("folder-display-0.3.0");
             checks["CloseButtonHiddenWhileBrowsing"] = FolderCloseButton.Visibility == Microsoft.UI.Xaml.Visibility.Collapsed;
             checks["ThreeFolderRowsFit"] = FolderScroll.ViewportHeight >= 3 * FolderRowHeight;
-            checks["FolderButtonsNormallyTransparent"] = FolderBackButton.Background is SolidColorBrush backBrush && backBrush.Color.A == 0 && FolderCloseButton.Background is SolidColorBrush closeBrush && closeBrush.Color.A == 0;
+            checks["FolderButtonsNormallyTransparent"] = FolderCloseButton.Background is SolidColorBrush closeBrush && closeBrush.Color.A == 0;
+            checks["FolderOverlayDoesNotDimBackground"] = FolderOverlay.Background is SolidColorBrush overlayBrush && overlayBrush.Color.A == 0;
+            checks["AllFoldersAreSingleLevel"] = VM.State.Folders.All(f => f.ParentId is null && f.Children.All(id => VM.Folder(id) is null));
             int animationsBeforeNavigation = folderPopupAnimationCount;
             double panelHeightBeforeNavigation = FolderPanel.ActualHeight;
             string otherFolder = VM.State.Folders.FirstOrDefault(f => f.Id != testFolder && VM.IsVisible(f.Id))?.Id ?? testFolder;
@@ -149,7 +152,7 @@ public sealed partial class MainWindow
         Render();
         checks["UnchangedRenderRetainsControls"] = ReferenceEquals(firstTile, AppGrid.Children.FirstOrDefault());
         var tilePanels = tiles.Select(t => t.Content).OfType<Microsoft.UI.Xaml.Controls.StackPanel>().ToList();
-        checks["UniformNameArea"] = tilePanels.All(p => p.Children.OfType<Microsoft.UI.Xaml.Controls.TextBlock>().First().Height == 40);
+        checks["UniformNameArea"] = tilePanels.All(p => p.Children.OfType<Microsoft.UI.Xaml.Controls.TextBlock>().First().Height == NameHeight);
         SearchBox.Text = "ncer-no-such-application-938591";
         await Task.Delay(100); // TextChanged is dispatched after the programmatic assignment.
         checks["SearchUpdatesResults"] = tiles.Count == 0;
