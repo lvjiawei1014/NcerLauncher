@@ -93,6 +93,36 @@ public sealed class LauncherViewModel : INotifyPropertyChanged
         Save();
         if (reorder) Report("当前目录已切换为手动排序，可在菜单中恢复智能排序。");
     }
+    internal bool CommitDrag(DragCommit command, out string? resultId)
+    {
+        resultId = null;
+        if (!IsVisible(command.Source) || Layout.Parent(command.Source) != command.SourceParent) return false;
+        if (command.Action == DragAction.Group)
+        {
+            if (command.Target is not { } target || !IsVisible(target) || Folder(command.Source) is not null
+                || target == command.Source || Layout.Parent(target) is not null) return false;
+            resultId = Layout.Group(command.Source, target);
+            if (resultId is null) return false;
+        }
+        else
+        {
+            if (command.Parent is not null && Folder(command.Parent) is null) return false;
+            var current = OrderedChildren(command.Parent).ToList();
+            var projected = current.Where(id => id != command.Source).ToList();
+            int index = command.Before is null ? projected.Count : projected.IndexOf(command.Before);
+            if (index < 0) return false;
+            projected.Insert(index, command.Source);
+            // Compare within the pin group, since a null anchor means its end.
+            bool pinned = State.Pins.ContainsKey(command.Source);
+            if (command.Parent == command.SourceParent && current.Where(id => State.Pins.ContainsKey(id) == pinned)
+                .SequenceEqual(projected.Where(id => State.Pins.ContainsKey(id) == pinned))) return false;
+            if (!Ordering.TryManualMove(Layout, command.Source, command.Parent, command.Before, out string? error))
+            { if (error is not null) Report(error); return false; }
+            resultId = command.Source;
+        }
+        Save();
+        return true;
+    }
     public void Save()
     {
         Ordering.UpdateCatalog(Apps);

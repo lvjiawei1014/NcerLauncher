@@ -57,34 +57,6 @@ public sealed partial class MainWindow
         FolderPanel.MaxHeight = Math.Max(200, Root.ActualHeight - 80);
         FolderPanel.Height = Math.Min(FolderPanel.MaxHeight, 116 + 3 * FolderRowHeight);
     }
-    private void OpenFolder(string id)
-    {
-        bool alreadyOpen = FolderOverlay.Visibility == Visibility.Visible;
-        CommitFolderTitle();
-        folderOpenCompletion.TrySetResult(false);
-        folderOpenCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        var completion = folderOpenCompletion;
-        folderId = id; SizeFolderPanel(); RenderFolder(); FolderOverlay.Visibility = Visibility.Visible;
-        FolderScroll.ChangeView(null, 0, null, true);
-        int generation = ++folderAnimationGeneration;
-        if (alreadyOpen)
-        {
-            completion.TrySetResult(true);
-            FolderTitleDisplay.Focus(FocusState.Programmatic);
-            return;
-        }
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-        {
-            if (generation != folderAnimationGeneration || folderId != id) return;
-            FolderPanel.UpdateLayout();
-            var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(FolderPanel);
-            var batch = visual.Compositor.CreateScopedBatch(Microsoft.UI.Composition.CompositionBatchTypes.Animation);
-            batch.Completed += (_, _) => { completion.TrySetResult(generation == folderAnimationGeneration); batch.Dispose(); };
-            ++folderPopupAnimationCount; Animate(FolderPanel, 180, true); batch.End();
-            if (!ui.AnimationsEnabled) completion.TrySetResult(true);
-            FolderTitleDisplay.Focus(FocusState.Programmatic);
-        });
-    }
     private void BeginFolderTitleEdit()
     {
         if (folderId is null || VM.Folder(folderId) is not { } folder) return;

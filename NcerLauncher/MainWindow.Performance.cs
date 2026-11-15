@@ -122,7 +122,7 @@ public sealed partial class MainWindow
             checks["FolderBackgroundUsesNeutralGlassOrAccessibleFallback"] = FolderPanel.Background is AcrylicBrush glass
                 ? glass.TintColor.R == glass.TintColor.G && glass.TintColor.G == glass.TintColor.B && glass.TintOpacity < .2
                 : FolderPanel.Background is SolidColorBrush;
-            CloseFolder(); OpenFolder(testFolder); CloseFolder(); await Task.Delay(100);
+            CloseFolder(); OpenFolder(testFolder); CloseFolder(); await folderCloseCompletion.Task.WaitAsync(TimeSpan.FromSeconds(5));
             checks["CanceledFolderOpenStaysClosed"] = FolderOverlay.Visibility == Microsoft.UI.Xaml.Visibility.Collapsed;
         }
         checks["SystemAcceptsBorderSuppression"] = Native.RemoveLauncherFrame(hwnd);

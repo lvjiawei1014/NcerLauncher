@@ -1,22 +1,18 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Input;
 
 namespace NcerLauncher;
 
 public sealed partial class MainWindow
 {
     private readonly MenuFlyout quickSettings = new();
-    private bool quickSettingsOpen;
 
     private void InitializeQuickSettings()
     {
         StyleMenu(quickSettings);
         quickSettings.Placement = FlyoutPlacementMode.TopEdgeAlignedRight;
         quickSettings.Opening += (_, _) => PopulateQuickSettings();
-        quickSettings.Opened += (_, _) => quickSettingsOpen = true;
-        quickSettings.Closed += (_, _) => quickSettingsOpen = false;
         SettingsButton.Flyout = quickSettings;
     }
 
@@ -52,9 +48,4 @@ public sealed partial class MainWindow
         quickSettings.Items.Add(more);
     }
 
-    private void Settings_PointerEntered(object sender, PointerRoutedEventArgs e)
-    {
-        if (e.Pointer.PointerDeviceType != Microsoft.UI.Input.PointerDeviceType.Mouse || quickSettingsOpen || dialogOpen) return;
-        quickSettings.ShowAt(SettingsButton);
-    }
 }

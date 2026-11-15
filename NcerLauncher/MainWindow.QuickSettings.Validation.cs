@@ -28,6 +28,8 @@ public sealed partial class MainWindow
                 else if (peer.GetPattern(PatternInterface.Toggle) is IToggleProvider toggle) toggle.Toggle();
                 else throw new InvalidOperationException("快捷菜单选项不支持自动化选择：" + label);
                 await Task.Delay(150); quickSettings.Hide();
+                foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).ToArray())
+                    if (popup.Child is MenuFlyoutPresenter) popup.IsOpen = false;
             }
             quickSettings.ShowAt(SettingsButton); await Task.Delay(200);
             checks["QuickSettingsHasCommonOptionsAndMore"] = quickSettings.Items.OfType<MenuFlyoutSubItem>().Select(i => i.Text)
@@ -46,8 +48,13 @@ public sealed partial class MainWindow
         }
         finally
         {
+            // Automation invocation can leave a submenu open after its root flyout closes.
+            foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).ToArray())
+                if (popup.Child is MenuFlyoutPresenter) popup.IsOpen = false;
             quickSettings.Hide(); VM.State.IconSize = originalIconSize; VM.State.NameFontSize = originalFontSize; VM.Save();
         }
+        await Task.Delay(100);
+        checks["QuickSettingsLeavesNoOrphanPopup"] = !VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).Any(p => p.IsOpen && p.Child is MenuFlyoutPresenter);
         return checks;
     }
 }

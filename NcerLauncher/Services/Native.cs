@@ -25,6 +25,9 @@ internal static class Native
     internal static void HideFromTaskbar(nint hwnd)
     {
         long style = GetWindowLongPtr(hwnd, -20).ToInt64();
+        // Explicit isolated UI tests need a discoverable window for accessibility tools.
+        if (Environment.GetCommandLineArgs().Any(a => a.StartsWith("--interaction-data=")))
+        { SetWindowLongPtr(hwnd, -20, (nint)((style & ~0x80L) | 0x40000L)); return; }
         SetWindowLongPtr(hwnd, -20, (nint)((style | 0x80L) & ~0x40000L));
     }
     internal static bool SetWindowOpacity(nint hwnd, double opacity)
@@ -108,7 +111,7 @@ public sealed class ShellIntegration : IDisposable
     }
     private nint WindowProc(nint h, uint msg, nint w, nint l, nuint id, nuint data)
     {
-        if (msg == 0x7c && w == -20) // WM_STYLECHANGING / GWL_EXSTYLE
+        if (msg == 0x7c && w == -20 && !Environment.GetCommandLineArgs().Any(a => a.StartsWith("--interaction-data="))) // WM_STYLECHANGING / GWL_EXSTYLE
         {
             var result = Native.DefSubclassProc(h, msg, w, l);
             var styles = Marshal.PtrToStructure<Native.STYLESTRUCT>(l);

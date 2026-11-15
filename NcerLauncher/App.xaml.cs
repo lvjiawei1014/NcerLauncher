@@ -15,7 +15,7 @@ public partial class App : Application
     }
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        mutex = new Mutex(true, "Local\\NcerLauncher.SingleInstance", out bool created);
+        mutex = new Mutex(true, "Local\\NcerLauncher.SingleInstance" + (MainWindow.InteractionDataDirectory is { } testDirectory ? "." + Core.AppIdentity.Hash(testDirectory) : ""), out bool created);
         if (!created) { Native.PostMessage((nint)0xffff, ShellIntegration.WakeMessage, 0, 0); Exit(); return; }
         window = new MainWindow();
         if (Environment.GetCommandLineArgs().Contains("--background")) window.InitializeInBackground();
