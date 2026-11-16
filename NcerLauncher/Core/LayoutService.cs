@@ -4,6 +4,7 @@ namespace NcerLauncher.Core;
 public sealed class LayoutService(LauncherState state)
 {
     public FolderEntry? Folder(string id) => state.Folders.FirstOrDefault(f => f.Id == id);
+    public bool IsHidden(string id) => state.Hidden.Contains(id);
     public string? Parent(string id) => state.Folders.FirstOrDefault(f => f.Children.Contains(id))?.Id;
     public List<string> Children(string? parent) => parent is null ? state.Order : Folder(parent)?.Children ?? [];
     public IReadOnlyList<FolderEntry> Ancestors(string id)

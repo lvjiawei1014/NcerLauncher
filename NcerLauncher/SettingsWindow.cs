@@ -23,12 +23,16 @@ public sealed partial class SettingsWindow : Window
         int width = Math.Min((int)(900 * scale), work.Width - 48), height = Math.Min((int)(680 * scale), work.Height - 48);
         AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(work.X + (work.Width - width) / 2, work.Y + (work.Height - height) / 2, width, height));
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
-        foreach (var (title, glyph) in new[] { ("常规", Symbol.Setting), ("外观", Symbol.Pictures), ("应用管理", Symbol.AllApps) }) navigation.MenuItems.Add(new NavigationViewItem { Content = title, Icon = new SymbolIcon(glyph) });
+        foreach (var (title, glyph) in new[] { ("常规", Symbol.Setting), ("外观", Symbol.Pictures), ("应用管理", Symbol.AllApps), ("使用指南", Symbol.Help) }) navigation.MenuItems.Add(new NavigationViewItem { Content = title, Icon = new SymbolIcon(glyph) });
         navigation.FooterMenuItems.Add(new NavigationViewItem { Content = "关于", Icon = new SymbolIcon(Symbol.Help) });
         navigation.Content = new ScrollViewer { Content = body, HorizontalContentAlignment = HorizontalAlignment.Stretch, HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         navigation.SelectionChanged += (_, _) => Render(); Content = navigation; navigation.SelectedItem = navigation.MenuItems[0];
         owner.VM.Changed += OnChanged;
         Closed += (_, _) => owner.VM.Changed -= OnChanged;
+    }
+    internal void SelectPage(string name)
+    {
+        navigation.SelectedItem = navigation.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(item => (string)item.Content == name) ?? navigation.MenuItems[0];
     }
     private void OnChanged() { if (navigation.SelectedItem == navigation.MenuItems[2]) Render(); }
     private void Heading(string title, string description) { body.Children.Add(new TextBlock { Text = title, FontSize = 28, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold }); body.Children.Add(new TextBlock { Text = description, TextWrapping = TextWrapping.Wrap, Opacity = .65 }); }
@@ -80,7 +84,7 @@ public sealed partial class SettingsWindow : Window
         }
         else if (navigation.SelectedItem == navigation.MenuItems[2])
         {
-            Heading("应用管理", $"已发现 {owner.VM.Apps.Count} 个应用。隐藏应用不会卸载软件。");
+            Heading("应用管理", $"已发现 {owner.VM.Apps.Count} 个应用。隐藏仅影响浏览入口，应用仍可搜索和启动。");
             var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
             actions.Children.Add(Button("添加应用", async () => await owner.AddApplicationAsync(WindowNative.GetWindowHandle(this))));
             actions.Children.Add(Button("刷新列表", async () => { await owner.VM.RefreshAsync(); notice.Text = owner.VM.Status; })); body.Children.Add(actions);
@@ -99,14 +103,15 @@ public sealed partial class SettingsWindow : Window
             body.Children.Add(new TextBlock { Text = "仅统计从启动器打开的记录，保存在本机。取消置顶后，再次使用会提高排序权重，但不会自动恢复置顶。", TextWrapping = TextWrapping.Wrap, Opacity = .65 });
             if (owner.VM.Usage.LastError is { } usageError) body.Children.Add(new TextBlock { Text = usageError, TextWrapping = TextWrapping.Wrap, Opacity = .65 });
             body.Children.Add(new TextBlock { Text = "已隐藏", FontSize = 18 });
-            foreach (var app in owner.VM.Apps.Where(a => owner.VM.State.Hidden.Contains(a.Id)))
+            foreach (var id in owner.VM.State.Hidden.Where(id => owner.VM.Find(id) is not null || owner.VM.Folder(id) is not null).ToArray())
             {
                 var row = new Grid(); row.ColumnDefinitions.Add(new()); row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-                row.Children.Add(new TextBlock { Text = owner.VM.Name(app.Id), VerticalAlignment = VerticalAlignment.Center });
-                var restore = Button("恢复显示", () => { owner.VM.State.Hidden.Remove(app.Id); owner.VM.Save(); }); Grid.SetColumn(restore, 1); row.Children.Add(restore); body.Children.Add(row);
+                row.Children.Add(new TextBlock { Text = (owner.VM.Folder(id) is null ? "应用 · " : "文件夹 · ") + owner.VM.Name(id), VerticalAlignment = VerticalAlignment.Center });
+                var restore = Button("恢复显示", () => { owner.VM.SetHidden(id, false); }); Grid.SetColumn(restore, 1); row.Children.Add(restore); body.Children.Add(row);
             }
-            if (owner.VM.State.Hidden.Count == 0) body.Children.Add(new TextBlock { Text = "没有隐藏的应用", Opacity = .6 });
+            if (owner.VM.State.Hidden.Count == 0) body.Children.Add(new TextBlock { Text = "没有隐藏的应用或文件夹", Opacity = .6 });
         }
+        else if (navigation.SelectedItem == navigation.MenuItems[3]) RenderGuide();
         else RenderAbout();
         body.Children.Add(notice);
     }
@@ -124,7 +129,7 @@ public sealed partial class SettingsWindow : Window
         body.Children.Add(new TextBlock { Text = $"版本 {version?.ToString(3) ?? "未知"}", IsTextSelectionEnabled = true, Opacity = .7 });
         body.Children.Add(new TextBlock { Text = "为 Windows 11 打造的应用启动台。支持拼音搜索、文件夹整理、置顶与常用应用智能排序。", TextWrapping = TextWrapping.Wrap });
         body.Children.Add(new TextBlock { Text = "数据与隐私", FontSize = 18, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-        body.Children.Add(new TextBlock { Text = "设置、布局与使用记录保存在本机。使用记录仅用于应用排序，隐藏应用不会卸载软件。", TextWrapping = TextWrapping.Wrap, Opacity = .7 });
+        body.Children.Add(new TextBlock { Text = "设置、布局与使用记录保存在本机。使用记录仅用于应用排序，隐藏仅影响浏览入口，应用仍可搜索和启动。", TextWrapping = TextWrapping.Wrap, Opacity = .7 });
         body.Children.Add(new TextBlock { Text = Core.StateStore.DataDirectory, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, Opacity = .7 });
         body.Children.Add(Button("打开数据文件夹", () =>
         {

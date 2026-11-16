@@ -24,6 +24,7 @@ public sealed class FolderEntry
 
 public sealed class LauncherState
 {
+    public GuidanceState Guidance { get; set; } = new();
     public bool SmartSortDefault { get; set; } = true;
     public bool ExpireUnusedPins { get; set; } = true;
     public int PinExpiryDays { get; set; } = 30;

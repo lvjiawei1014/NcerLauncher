@@ -71,10 +71,13 @@ public sealed partial class MainWindow
             pointerPoint = new(targetBounds.X + targetBounds.Width / 2, targetBounds.Y + targetBounds.Height / 2);
             PositionGhost(); UpdateDrag();
             checks["CenterHitStartsDwell"] = dragPreview!.HoverTarget == target && !dragPreview.GroupReady(Environment.TickCount64);
-            dragPreview.Hover(null, 0); dragPreview.Hover(target, Environment.TickCount64 - 610); UpdateDrag();
+            checks["MergeProgressVisibleBeforeReady"] = groupFeedbackId == target && groupProgress is not null && !groupPreviewReady;
+            dragPreview.Hover(null, 0); dragPreview.Hover(target, Environment.TickCount64 - 360); UpdateDrag();
             checks["StationaryDwellShowsMergeIntent"] = groupWasReady && dragPreview.GroupReady(Environment.TickCount64) && snapshot == JsonSerializer.Serialize(VM.State);
+            checks["MergeReadyShowsFolderPreview"] = groupPreviewReady && groupPreview?.Visibility == Visibility.Visible && GroupFeedbackLayer.Children.Count == 1;
             pointerPoint = new(10, 10); UpdateDrag();
             checks["InvalidAreaClearsMerge"] = !dropValid && dragPreview.HoverTarget is null;
+            checks["LeavingCenterClearsFeedbackLayer"] = GroupFeedbackLayer.Children.Count == 0;
             EndDrag(); await Task.Delay(220);
 
             OpenFolder(folder);
@@ -184,6 +187,38 @@ public sealed partial class MainWindow
             RestoreInteractionSnapshot(snapshot);
             foreach (var check in await VerifySortingIntegrationAsync()) checks[check.Key] = check.Value;
             foreach (var check in await VerifyQuickSettingsAsync()) checks[check.Key] = check.Value;
+            int guideChanges = 0;
+            void GuideChanged() => guideChanges++;
+            VM.Changed += GuideChanged;
+            var stableTile = AppGrid.Children.First();
+            VM.Guidance.MarkUsed("search"); VM.SaveGuidance();
+            checks["GuidanceSaveDoesNotRebuildGrid"] = guideChanges == 0 && ReferenceEquals(stableTile, AppGrid.Children.First());
+            VM.Changed -= GuideChanged;
+            var member = VM.Folder(folder)!.Children.First();
+            VM.SetHidden(member, true); VM.SetHidden(folder, true);
+            checks["HiddenFolderHasNoRootEntry"] = !VM.VisibleOrder.Contains(folder);
+            checks["HiddenItemsRemainInSearch"] = VM.Search.Search(VM.Name(member)).Any(a => a.Id == member);
+            var settingsValidation = new SettingsWindow(this);
+            foreach (var check in await settingsValidation.VerifyGuideAndHiddenAsync(folder, member)) checks[check.Key] = check.Value;
+            RestoreInteractionSnapshot(snapshot);
+            VM.State.Guidance.Enabled = true; VM.State.Guidance.Shown.Clear(); VM.State.Guidance.Used.Clear(); VM.State.Guidance.LastShown = null;
+            VM.Guidance.BeginOpen(); Activate(); await Task.Delay(200);
+            guideOpenPending = true; guideActivity = Environment.TickCount64 - 2500;
+            dragId = source; TryShowGuidance();
+            checks["ContextTipWaitsForDrag"] = !guideTip.IsOpen && VM.State.Guidance.Shown.Count == 0;
+            dragId = null;
+            // Policy is tested with a controllable clock in core tests. Render
+            // the candidate directly here so foreground changes cannot flake QA.
+            if (VM.Guidance.Candidate(false, false) is { } tipTopic) DisplayGuidance(tipTopic);
+            await Task.Delay(300);
+            checks["ContextTipOpensAtSearchTarget"] = guideTip.IsOpen && currentGuide?.Id == "search" && ReferenceEquals(guideTip.Target, SearchBox);
+            checks["ContextTipPersistsShownState"] = VM.State.Guidance.Shown.Contains("search") && VM.State.Guidance.LastShown is not null;
+            var popup = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).Where(p => p.IsOpen)
+                .OrderByDescending(p => p.Child is FrameworkElement child ? child.ActualWidth * child.ActualHeight : 0).FirstOrDefault();
+            if (popup?.Child is { } guideContent) await SaveUiSnapshotAsync("context-guide", guideContent);
+            CloseGuidance();
+            checks["ContextTipClosesCleanly"] = !guideTip.IsOpen;
+            RestoreInteractionSnapshot(snapshot);
         }
         catch (Exception ex) { checks["UnexpectedException"] = false; File.WriteAllText(Path.Combine(InteractionDataDirectory, "interaction-error.txt"), ex.ToString()); }
         finally { interactionReducedMotion = false; Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= frame; }
@@ -203,6 +238,11 @@ public sealed partial class MainWindow
         var saved = JsonSerializer.Deserialize<LauncherState>(snapshot)!;
         VM.State.Order = saved.Order; VM.State.Folders = saved.Folders;
         VM.State.DirectorySmartSort = saved.DirectorySmartSort; VM.State.PlacementOverrides = saved.PlacementOverrides;
-        VM.State.Pins = saved.Pins; VM.Save(); renderKey = null; Render(); Root.UpdateLayout();
+        VM.State.Pins = saved.Pins;
+        VM.State.Hidden = saved.Hidden;
+        VM.State.Guidance.Enabled = saved.Guidance.Enabled; VM.State.Guidance.Shown = saved.Guidance.Shown;
+        VM.State.Guidance.Used = saved.Guidance.Used; VM.State.Guidance.Opens = saved.Guidance.Opens;
+        VM.State.Guidance.Launches = saved.Guidance.Launches; VM.State.Guidance.LastShown = saved.Guidance.LastShown;
+        VM.Save(); renderKey = null; Render(); Root.UpdateLayout();
     }
 }

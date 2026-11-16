@@ -28,6 +28,9 @@ public sealed partial class MainWindow
             int changes = 0; vm.Changed += () => ++changes;
             bool launched = vm.Launch("b");
             checks["SuccessfulLaunchRecordsWithoutLayoutRebuild"] = launched && vm.Usage.Snapshot().Score("b") > 0 && changes == 0;
+            vm.SetHidden("b", true);
+            checks["HiddenAppCanSearchAndLaunch"] = vm.Search.Search("b").Any(a => a.Id == "b") && vm.Launch("b");
+            vm.SetHidden("b", false);
             checks["UsageDoesNotReorderVisibleSession"] = vm.VisibleOrder.SequenceEqual(["a", "b"]);
             checks["NextOpenReordersWithoutMovingSourceEntries"] = vm.BeginOrderingSession() && vm.VisibleOrder.SequenceEqual(["b", "a"]) && vm.State.Order.SequenceEqual(["a", "b"]);
             vm.TogglePin("a");

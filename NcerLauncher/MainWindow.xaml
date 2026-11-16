@@ -49,6 +49,7 @@
    </Border>
   </Grid>
   <Canvas x:Name="FolderMotionLayer" IsHitTestVisible="False"/>
+  <Canvas x:Name="GroupFeedbackLayer" IsHitTestVisible="False"/>
   <Canvas x:Name="DragLayer" IsHitTestVisible="False"/>
  </Grid>
 </Window>

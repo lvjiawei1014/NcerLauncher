@@ -7,6 +7,7 @@ int passed = 0;
 void Check(bool condition, string description) { if (!condition) throw new Exception(description); Console.WriteLine("PASS " + description); passed++; }
 DirectoryTests.Run(Check);
 DragTests.Run(Check);
+GuidanceVisibilityTests.Run(Check);
 await SortingTests.Run(Check);
 var state = new LauncherState();
 var layout = new LayoutService(state);
@@ -33,7 +34,7 @@ Check(search.Search("记事").Single().Id == "a", "Chinese substring search");
 Check(search.Search("jishiben").Single().Id == "a" && search.Search("jsb").Single().Id == "a", "Pinyin and initials search");
 Check(search.Search("notepad").Select(a => a.Id).SequenceEqual(["b", "c"]), "Exact match precedes prefix");
 state.Hidden.Add("b"); state.Aliases["c"] = "编辑器"; search.Rebuild(apps, state);
-Check(search.Search("notepad").Count == 0 && search.Search("bianjiqi").Single().Id == "c", "Hidden applications and aliases");
+Check(search.Search("notepad").Single().Id == "b" && search.Search("bianjiqi").Single().Id == "c", "Hidden applications remain searchable and aliases apply");
 Check(search.Search("unmatched").Count == 0 && search.Search(" ").Count == 0, "Empty and no-result search");
 string temp = Path.Combine(Path.GetTempPath(), "NcerLauncher-tests-" + Guid.NewGuid().ToString("N"));
 try

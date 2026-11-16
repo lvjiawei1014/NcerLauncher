@@ -25,7 +25,7 @@ $state | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $profile
 dotnet build (Join-Path $projectRoot 'NcerLauncher/NcerLauncher.csproj') -p:Platform=x64
 if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
 $started = [DateTime]::UtcNow
-Start-Process -FilePath $executable -ArgumentList @('--keep-open', "`"--interaction-data=$profileDirectory`"", '--validate-interactions') -WindowStyle Hidden
+Start-Process -FilePath $executable -ArgumentList @('--keep-open', "`"--interaction-data=$profileDirectory`"", '--validate-interactions', "`"--benchmark-output=$profileDirectory/visual-review.json`"") -WindowStyle Hidden
 $resultsPath = Join-Path $profileDirectory 'interaction-results.json'
 for ($attempt = 0; $attempt -lt 100; $attempt++) {
     Start-Sleep -Milliseconds 500

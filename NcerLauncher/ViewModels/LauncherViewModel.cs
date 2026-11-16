@@ -14,6 +14,7 @@ public sealed class LauncherViewModel : INotifyPropertyChanged
     public LayoutService Layout { get; }
     public UsageService Usage { get; }
     public OrderingService Ordering { get; }
+    public GuidanceService Guidance { get; }
     public SearchService Search { get; } = new();
     public ImageCache Images { get; } = new();
     public List<AppEntry> Apps { get; private set; } = [];
@@ -23,12 +24,28 @@ public sealed class LauncherViewModel : INotifyPropertyChanged
     public string Status { get => status; private set { status = value; PropertyChanged?.Invoke(this, new(nameof(Status))); } }
     public bool IsRefreshing { get; private set; }
     private string contentSnapshot = "";
-    private string Snapshot() => JsonSerializer.Serialize(State) + JsonSerializer.Serialize(Apps.OrderBy(a => a.Id));
+    private string Snapshot()
+    {
+        var node = JsonSerializer.SerializeToNode(State)!.AsObject();
+        node.Remove(nameof(LauncherState.Guidance));
+        return node.ToJsonString() + JsonSerializer.Serialize(Apps.OrderBy(a => a.Id));
+    }
+    public void SaveGuidance()
+    {
+        try { store.Save(State); }
+        catch (Exception ex) { Report("保存使用提示失败：" + ex.Message); }
+    }
+    public void SetHidden(string id, bool hidden)
+    {
+        if (hidden) { State.Hidden.Add(id); Guidance.MarkUsed("hidden"); }
+        else State.Hidden.Remove(id);
+        Save();
+    }
     public LauncherViewModel() : this(null, null, null) { }
     internal LauncherViewModel(string? directory, IAppLauncher? launcher, TimeProvider? clock)
     {
         store = new(directory); Usage = new(directory, clock); this.launcher = launcher ?? catalog;
-        State = store.Load(); Layout = new(State); Ordering = new(State);
+        State = store.Load(); Layout = new(State); Ordering = new(State); Guidance = new(State.Guidance, clock);
         var cache = catalogPath = Path.Combine(directory ?? StateStore.DataDirectory, "catalog.json");
         try { if (File.Exists(cache)) Apps = JsonSerializer.Deserialize<List<AppEntry>>(File.ReadAllText(cache)) ?? []; } catch { }
         Apps = Apps.Where(a => a.Sources.Any(s => s.Kind is "UserStartMenu" or "CommonStartMenu" or "StoreApp")).ToList();
@@ -64,7 +81,7 @@ public sealed class LauncherViewModel : INotifyPropertyChanged
     public FolderEntry? Folder(string id) => State.Folders.FirstOrDefault(f => f.Id == id);
     public string Name(string id) => Folder(id)?.Name ?? State.Aliases.GetValueOrDefault(id, Find(id)?.Name ?? "应用");
     public string FolderName(string id) => Layout.DisplayPath(id);
-    public bool IsVisible(string id) => Folder(id) is { } f ? f.Children.Any(IsVisible) : Find(id) is not null && !State.Hidden.Contains(id);
+    public bool IsVisible(string id) => VisibilityService.IsVisible(State, id, child => Find(child) is not null);
     public IReadOnlyList<string> OrderedChildren(string? parent) => Ordering.Order(parent, Layout.Children(parent).Where(IsVisible));
     public IEnumerable<string> VisibleOrder => OrderedChildren(null);
     public bool BeginOrderingSession()
@@ -120,7 +137,7 @@ public sealed class LauncherViewModel : INotifyPropertyChanged
             { if (error is not null) Report(error); return false; }
             resultId = command.Source;
         }
-        Save();
+        Guidance.MarkUsed("organize"); Save();
         return true;
     }
     public void Save()
@@ -137,7 +154,7 @@ public sealed class LauncherViewModel : INotifyPropertyChanged
     }
     public bool Launch(string id)
     {
-        try { if (Find(id) is not { } app) return false; launcher.Launch(app); Usage.RecordLaunch(id); return true; }
+        try { if (Find(id) is not { } app) return false; launcher.Launch(app); Usage.RecordLaunch(id); Guidance.RecordLaunch(); SaveGuidance(); return true; }
         catch (Exception ex) { Status = "无法打开：" + ex.Message; return false; }
     }
     public async Task AddAsync(string path)

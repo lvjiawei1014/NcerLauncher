@@ -15,7 +15,7 @@ internal static class DragTests
         drag.Insert(2, Pinned);
         check(!drag.Changed, "Moving back to the original slot is a no-op");
         drag.Hover("a", 100);
-        check(!drag.GroupReady(699) && drag.GroupReady(700), "Merge becomes ready at 600ms, including stationary hover");
+        check(!drag.GroupReady(449) && drag.GroupReady(450), "Merge becomes ready at 350ms, including stationary hover");
         drag.Hover("c", 710);
         check(!drag.GroupReady(720), "Changing merge target resets the dwell");
         drag.Hover(null, 800);

@@ -204,6 +204,7 @@ public sealed partial class MainWindow
         {
             preview.Hover(target, now); dropValid = true;
             HighlightGroup(target!, preview.GroupReady(now));
+            UpdateGroupFeedback(target!, preview.GroupProgress(now));
             if (!releasing || preview.GroupReady(now)) return;
         }
         else { preview.Hover(null, now); ClearGroupHighlight(); }
@@ -246,20 +247,20 @@ public sealed partial class MainWindow
             var icon = TileIcon(tile);
             var visual = ElementCompositionPreview.GetElementVisual(icon);
             visual.CenterPoint = new((float)icon.ActualWidth / 2, (float)icon.ActualHeight / 2, 0);
-            float scale = selected ? 1.15f : 1;
+            float scale = selected ? 1.22f : 1;
             if (highlightedGroup == target && groupWasReady == ready) continue;
             var animation = visual.Compositor.CreateVector3KeyFrameAnimation();
             animation.InsertExpressionKeyFrame(0, "this.StartingValue"); animation.InsertKeyFrame(1, new(scale, scale, 1));
-            animation.Duration = TimeSpan.FromMilliseconds(140);
+            animation.Duration = TimeSpan.FromMilliseconds(ready ? 160 : 120);
             if (ui.AnimationsEnabled) visual.StartAnimation("Scale", animation); else visual.Scale = new(scale, scale, 1);
-            tile.Background = new SolidColorBrush(selected ? Windows.UI.Color.FromArgb(45, 128, 128, 128) : Microsoft.UI.Colors.Transparent);
+            tile.Background = new SolidColorBrush(selected ? Windows.UI.Color.FromArgb(95, 128, 128, 128) : Microsoft.UI.Colors.Transparent);
         }
         highlightedGroup = target; groupWasReady = ready;
         if (ready) StatusText.Text = VM.Folder(target) is null ? "松开以创建文件夹" : "松开以放入文件夹";
     }
     private string? highlightedGroup;
     private bool groupWasReady;
-    private void ClearGroupHighlight() { if (highlightedGroup is not null) { HighlightGroup("", false); highlightedGroup = null; StatusText.Text = VM.Status; } }
+    private void ClearGroupHighlight() { ClearGroupFeedback(); if (highlightedGroup is not null) { HighlightGroup("", false); highlightedGroup = null; StatusText.Text = VM.Status; } }
     private void DragPointerReleased(object sender, PointerRoutedEventArgs e)
     {
         TraceInteraction($"release active={dragId}; pointer={dragPointer?.PointerId}/{e.Pointer.PointerId}");

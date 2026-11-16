@@ -87,7 +87,7 @@ public sealed partial class MainWindow
         panel.Children.Add(list);
         var picker = new DestinationPicker(CreateLauncherDialog("移动“" + name + "”", panel, "移到这里"), list);
         list.ItemsSource = new[] { new FolderDestination(null, "主界面") }.Concat(layout.Children(null).Select(layout.Folder).OfType<FolderEntry>()
-            .Where(f => layout.CanMove(id, f.Id)).Select(f => new FolderDestination(f.Id, f.Name))).ToArray();
+            .Where(f => !layout.IsHidden(f.Id) && layout.CanMove(id, f.Id)).Select(f => new FolderDestination(f.Id, f.Name))).ToArray();
         list.SelectedIndex = 0;
         list.SelectionChanged += (_, _) =>
         {

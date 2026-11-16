@@ -28,6 +28,9 @@ public sealed class StateStore : IStateStore
                 state.IconSize = Math.Clamp(state.IconSize, 56, 96);
                 state.NameFontSize = Math.Clamp(state.NameFontSize, 10, 24);
                 state.DirectorySmartSort ??= [];
+                state.Guidance ??= new();
+                state.Guidance.Shown ??= [];
+                state.Guidance.Used ??= [];
                 state.Pins ??= [];
                 foreach (var pin in state.Pins.Where(p => p.Value is null || p.Value.PinnedUtc == default).Select(p => p.Key).ToArray()) state.Pins.Remove(pin);
                 if (state.PinExpiryDays is not (14 or 30 or 60 or 90)) state.PinExpiryDays = 30;

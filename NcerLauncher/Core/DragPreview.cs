@@ -13,7 +13,9 @@ internal sealed class DragPreview(string source, string? sourceParent, IReadOnly
     public bool Changed => Parent != SourceParent || !Order.SequenceEqual(Original);
     public string? HoverTarget { get; private set; }
     private long hoverSince;
-    public bool GroupReady(long now) => HoverTarget is not null && now - hoverSince >= 600;
+    public const int GroupDwellMilliseconds = 350;
+    public double GroupProgress(long now) => HoverTarget is null ? 0 : Math.Clamp((double)(now - hoverSince) / GroupDwellMilliseconds, 0, 1);
+    public bool GroupReady(long now) => HoverTarget is not null && GroupProgress(now) >= 1;
     public void Hover(string? id, long now)
     {
         if (id == HoverTarget) return;

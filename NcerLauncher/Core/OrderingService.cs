@@ -30,12 +30,7 @@ public sealed class OrderingService(LauncherState state)
         var children = state.Folders.FirstOrDefault(f => f.Id == id)?.Children.Where(c => IsVisible(c, [])).Select(Rank).ToArray() ?? [];
         return ranks[id] = new(children.Length == 0 ? 0 : children.Max(c => c.Score), children.Length == 0 ? DateTimeOffset.MinValue : children.Max(c => c.LastUsed), children.Length > 0 && children.All(c => c.SystemApp));
     }
-    private bool IsVisible(string id, HashSet<string> seen)
-    {
-        if (!seen.Add(id) || state.Hidden.Contains(id)) return false;
-        if (apps.ContainsKey(id)) return true;
-        return state.Folders.FirstOrDefault(f => f.Id == id)?.Children.Any(c => IsVisible(c, seen)) == true;
-    }
+    private bool IsVisible(string id, HashSet<string> seen) => VisibilityService.IsVisible(state, id, apps.ContainsKey);
     public IReadOnlyList<string> Order(string? parent, IEnumerable<string> entries)
     {
         var items = entries.Select((id, index) => new { Id = id, Index = index, Pinned = state.Pins.ContainsKey(id), PinOrder = state.Pins.GetValueOrDefault(id)?.Order ?? long.MaxValue, Rank = Rank(id) });

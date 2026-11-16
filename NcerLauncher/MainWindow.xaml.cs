@@ -48,6 +48,7 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         InitializeQuickSettings();
         InitializeDragInteraction();
+        InitializeGuidance();
         ApplyInputAndFolderAppearance(false, accessibility.HighContrast || !ui.AdvancedEffectsEnabled);
         hwnd = WindowNative.GetWindowHandle(this);
         Native.SHQueryUserNotificationState(out notificationStateBefore);
@@ -115,6 +116,7 @@ public sealed partial class MainWindow : Window
         await EnsureRootReadyAsync();
         if (generation != visibilityGeneration || exiting) return;
         hiding = false; page = 0; selection = 0;
+        BeginGuidanceOpen();
         int revisionBeforeOrdering = visualRevision;
         if (VM.BeginOrderingSession() && visualRevision == revisionBeforeOrdering) ++visualRevision;
         SearchBox.Text = ""; ResetFolder(); PositionWindow(); ApplyAppearance();
@@ -132,6 +134,7 @@ public sealed partial class MainWindow : Window
     public async void HideLauncher()
     {
         if (hiding || (!initializing && transition.State == LauncherVisibility.Hidden)) return;
+        CloseGuidance();
         EndDrag(false);
         hiding = true; int generation = ++visibilityGeneration;
         await transition.MoveTo(false, TransitionEffects && opacityAvailable);
@@ -279,9 +282,9 @@ public sealed partial class MainWindow : Window
         if (VM.Folder(id) is null) Item("移动到文件夹…", () => ChooseDestination(id));
         if (VM.Folder(id) is null && container is null) Item("新建文件夹…", () => CreateFolder(id));
         if (VM.Layout.Parent(id) is not null) Item("移回主界面", () => VM.MoveForUser(id, null));
+        Item(VM.State.Hidden.Contains(id) ? "恢复显示" : VM.Folder(id) is null ? "隐藏应用" : "隐藏文件夹", () => VM.SetHidden(id, !VM.State.Hidden.Contains(id)));
         if (VM.Folder(id) is null)
         {
-            Item("隐藏应用", () => { VM.State.Hidden.Add(id); VM.Save(); });
             if (VM.Find(id)?.Location is { } location) Item("打开文件位置", () => { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe") { Arguments = "/select,\"" + location + "\"", UseShellExecute = true }); } catch (Exception ex) { VM.Report(ex.Message); } });
         }
         Item("移到最前", () => VM.MoveForUser(id, container, VM.OrderedChildren(container).FirstOrDefault(child => VM.State.Pins.ContainsKey(child) == VM.State.Pins.ContainsKey(id)), true));
@@ -356,7 +359,7 @@ public sealed partial class MainWindow : Window
     private void ChangePage(int delta) { if (Searching) return; int old = page; page = Math.Clamp(page + delta, 0, Math.Max(0, (VM.VisibleOrder.Count() - 1) / (columns * rows))); if (page != old) { selection = 0; Render(); Animate(AppGrid, 220, true, true); } }
     private void Wheel(object sender, PointerRoutedEventArgs e) { if (Searching || folderId is not null || dragId is not null) return; long now = Environment.TickCount64; if (now - lastWheel > 260) { lastWheel = now; var p = e.GetCurrentPoint(Root); ChangePage(p.Properties.IsHorizontalMouseWheel ? (p.Properties.MouseWheelDelta > 0 ? 1 : -1) : (p.Properties.MouseWheelDelta < 0 ? 1 : -1)); } e.Handled = true; }
     private void Root_SizeChanged(object sender, SizeChangedEventArgs e) { EndDrag(false); FinishFolderForResize(); int c = Math.Clamp((int)((e.NewSize.Width - 64) / 150), 3, 7), r = Math.Clamp((int)((e.NewSize.Height - 200) / 125), 2, 5); columns = c; rows = r; SizeFolderPanel(); Render(); }
-    private void Search_TextChanged(object sender, TextChangedEventArgs e) { EndDrag(false); page = 0; selection = 0; Render(); }
+    private void Search_TextChanged(object sender, TextChangedEventArgs e) { if (Searching) { if (VM.Guidance.MarkUsed("search")) VM.SaveGuidance(); } NoteGuidanceActivity(); EndDrag(false); page = 0; selection = 0; Render(); }
     private void Search_CompositionStarted(TextBox sender, TextCompositionStartedEventArgs args) => composing = true;
     private void Search_CompositionEnded(TextBox sender, TextCompositionEndedEventArgs args) { composing = false; compositionEndedAt = Environment.TickCount64; }
     private void Search_KeyDown(object sender, KeyRoutedEventArgs e) { if (composing || Environment.TickCount64 - compositionEndedAt < 100) return; if (e.Key == VirtualKey.Enter && Searching && tiles.Count > 0) { ActivateTile((string)tiles[Math.Clamp(selection, 0, tiles.Count - 1)].Tag); e.Handled = true; } }
@@ -400,5 +403,6 @@ public sealed partial class MainWindow : Window
     private void BackFolder() => CloseFolder();
     private void CloseFolder_Click(object sender, RoutedEventArgs e) => CloseFolder();
     private async void Add_Click(object sender, RoutedEventArgs e) => await AddApplicationAsync();
-    public void OpenSettings() { HideLauncher(); if (settings is null) { settings = new SettingsWindow(this); settings.Closed += (_, _) => settings = null; } settings.Activate(); }
+    public void OpenSettings() => OpenSettingsPage("常规");
+    internal void OpenSettingsPage(string pageName) { HideLauncher(); if (settings is null) { settings = new SettingsWindow(this); settings.Closed += (_, _) => settings = null; } settings.SelectPage(pageName); settings.Activate(); }
 }

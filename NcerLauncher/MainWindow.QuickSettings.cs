@@ -12,7 +12,7 @@ public sealed partial class MainWindow
     {
         StyleMenu(quickSettings);
         quickSettings.Placement = FlyoutPlacementMode.TopEdgeAlignedRight;
-        quickSettings.Opening += (_, _) => PopulateQuickSettings();
+        quickSettings.Opening += (_, _) => { NoteGuidanceActivity(); if (VM.Guidance.MarkUsed("quick")) VM.SaveGuidance(); PopulateQuickSettings(); };
         SettingsButton.Flyout = quickSettings;
     }
 

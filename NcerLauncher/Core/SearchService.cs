@@ -17,7 +17,7 @@ public sealed class SearchService
     {
         var layout = new LayoutService(state);
         paths = apps.ToDictionary(a => a.Id, a => layout.DisplayPath(a.Id));
-        index = apps.Where(a => !state.Hidden.Contains(a.Id)).Select(a =>
+        index = apps.Select(a =>
         {
             var name = state.Aliases.GetValueOrDefault(a.Id, a.Name);
             var syllables = name.Select(c => PinyinHelper.GetPinyin(c).ToLowerInvariant()).ToArray();
