@@ -49,6 +49,11 @@ try
     File.WriteAllText(Path.Combine(temp, "settings.json"), "broken");
     Check(store.Load().IconSize == 72 && store.RecoveryMessage is not null, "Corrupt configuration recovers previous backup");
     store.Save(store.Load()); Check(store.Load().IconSize == 72, "Recovery save remains valid");
+    Check(new LauncherState().BlurWallpaper, "Old configurations default to blurred wallpaper");
+    var wallpaperState = store.Load(); wallpaperState.BlurWallpaper = false; store.Save(wallpaperState);
+    Check(!store.Load().BlurWallpaper, "Sharp wallpaper preference survives restart");
+    wallpaperState.BlurWallpaper = true; store.Save(wallpaperState);
+    Check(store.Load().BlurWallpaper, "Blurred wallpaper preference survives restart");
 }
 finally { Directory.Delete(temp, true); }
 var many = Enumerable.Range(0, 500).Select(i => new AppEntry(i.ToString(), "测试应用 " + i, "app" + i)).ToList();

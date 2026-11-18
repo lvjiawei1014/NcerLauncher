@@ -42,6 +42,7 @@ public sealed class LauncherState
     public int IconSize { get; set; } = 72;
     public int NameFontSize { get; set; } = 14;
     public bool ShowIconBackground { get; set; }
+    public bool BlurWallpaper { get; set; } = true;
     public uint HotkeyModifiers { get; set; } = 1;
     public uint HotkeyKey { get; set; } = 32;
     public bool StartWithWindows { get; set; }

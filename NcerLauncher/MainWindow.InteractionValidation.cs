@@ -187,6 +187,7 @@ public sealed partial class MainWindow
             RestoreInteractionSnapshot(snapshot);
             foreach (var check in await VerifySortingIntegrationAsync()) checks[check.Key] = check.Value;
             foreach (var check in await VerifyQuickSettingsAsync()) checks[check.Key] = check.Value;
+            foreach (var check in await VerifyBackgroundAsync()) checks[check.Key] = check.Value;
             int guideChanges = 0;
             void GuideChanged() => guideChanges++;
             VM.Changed += GuideChanged;

@@ -36,6 +36,7 @@
     <Button x:Name="SettingsButton" Grid.Column="2" HorizontalAlignment="Right" Background="Transparent" BorderThickness="0" ToolTipService.ToolTip="快捷设置" AutomationProperties.Name="快捷设置"><FontIcon Glyph="&#xE713;" FontSize="18"/></Button>
    </Grid>
   </Border>
+  <Grid x:Name="FolderBackdrop" IsHitTestVisible="False"/>
   <Grid x:Name="FolderOverlay" Background="Transparent" Visibility="Collapsed" Tapped="FolderOutside_Tapped">
    <Border x:Name="FolderPanel" Width="620" MaxHeight="650" Margin="24" Padding="28" CornerRadius="28" HorizontalAlignment="Center" VerticalAlignment="Center" Tapped="FolderPanel_Tapped">
     <Grid x:Name="FolderContent" RowSpacing="16"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>

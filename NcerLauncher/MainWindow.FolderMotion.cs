@@ -35,7 +35,7 @@ public sealed partial class MainWindow
         RenderFolder(); FolderScroll.ChangeView(null, 0, null, true); Root.UpdateLayout();
         folderOpenCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously);
         if (keepShell || !FolderAnimationsEnabled)
-        { FolderPanel.Opacity = 1; folderPhase = FolderPhase.Open; folderOpenCompletion.TrySetResult(true); FolderTitleDisplay.Focus(FocusState.Programmatic); return; }
+        { FolderPanel.Opacity = 1; folderPhase = FolderPhase.Open; SetFolderBackdropProgress(1); folderOpenCompletion.TrySetResult(true); FolderTitleDisplay.Focus(FocusState.Programmatic); return; }
         PrepareFolderMotion(id, 0);
         ++folderPopupAnimationCount;
         StartFolderMotion(true);
@@ -55,6 +55,7 @@ public sealed partial class MainWindow
         var panel = ElementCompositionPreview.GetElementVisual(FolderPanel);
         var compositor = panel.Compositor;
         folderMotion = compositor.CreatePropertySet(); folderMotion.InsertScalar("Progress", progress);
+        BindFolderBackdrop();
         Rect end = ElementBounds(FolderPanel);
         var destinations = FolderGrid.Children.OfType<Button>().ToDictionary(b => (string)b.Tag, b => (Host: TileIcon(b), Bounds: ElementBounds(TileIcon(b))));
         Rect viewport = ElementBounds(FolderScroll);
@@ -133,7 +134,7 @@ public sealed partial class MainWindow
             if (generation != folderAnimationGeneration) return;
             if (opening)
             {
-                ReleaseFolderMotion(); folderPhase = FolderPhase.Open;
+                ReleaseFolderMotion(true); folderPhase = FolderPhase.Open;
                 folderOpenCompletion.TrySetResult(true);
                 FolderTitleDisplay.Focus(FocusState.Programmatic);
             }
@@ -145,8 +146,9 @@ public sealed partial class MainWindow
         animation.Duration = TimeSpan.FromMilliseconds(opening ? 320 : 280);
         folderMotion.StartAnimation("Progress", animation); batch.End();
     }
-    private void ReleaseFolderMotion()
+    private void ReleaseFolderMotion(bool keepBackdrop = false)
     {
+        SetFolderBackdropProgress(keepBackdrop ? 1 : 0);
         ElementCompositionPreview.SetIsTranslationEnabled(FolderPanel, true);
         var panel = ElementCompositionPreview.GetElementVisual(FolderPanel);
         foreach (string property in new[] { "Scale", "Translation", "Opacity" }) panel.StopAnimation(property);
@@ -183,6 +185,6 @@ public sealed partial class MainWindow
     {
         if (!folderMotionRunning) return;
         if (folderPhase == FolderPhase.Closing) ResetFolder();
-        else { ++folderAnimationGeneration; ReleaseFolderMotion(); folderPhase = FolderPhase.Open; folderOpenCompletion.TrySetResult(true); }
+        else { ++folderAnimationGeneration; ReleaseFolderMotion(true); folderPhase = FolderPhase.Open; folderOpenCompletion.TrySetResult(true); }
     }
 }

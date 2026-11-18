@@ -12,6 +12,7 @@ public sealed partial class MainWindow
     {
         var checks = new Dictionary<string, bool>();
         int originalIconSize = VM.State.IconSize, originalFontSize = VM.State.NameFontSize;
+        bool originalBlur = VM.State.BlurWallpaper;
         try
         {
             async Task SelectOption(int menuIndex, string label)
@@ -33,10 +34,15 @@ public sealed partial class MainWindow
             }
             quickSettings.ShowAt(SettingsButton); await Task.Delay(200);
             checks["QuickSettingsHasCommonOptionsAndMore"] = quickSettings.Items.OfType<MenuFlyoutSubItem>().Select(i => i.Text)
-                .SequenceEqual(["排序方式", "图标大小", "名称字体大小"]) && quickSettings.Items.OfType<MenuFlyoutItem>().Any(i => i.Text == "更多设置…");
+                .SequenceEqual(["排序方式", "图标大小", "名称字体大小", "背景显示"]) && quickSettings.Items.OfType<MenuFlyoutItem>().Any(i => i.Text == "更多设置…");
             var presenter = VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).Select(p => p.Child).OfType<MenuFlyoutPresenter>().FirstOrDefault();
             if (presenter is not null) await SaveUiSnapshotAsync("quick-settings", presenter);
             quickSettings.Hide();
+            var stableTile = AppGrid.Children.FirstOrDefault();
+            await SelectOption(3, "原图");
+            checks["QuickWallpaperSelectsSharpWithoutRebuild"] = !VM.State.BlurWallpaper && ReferenceEquals(stableTile, AppGrid.Children.FirstOrDefault());
+            await SelectOption(3, "模糊");
+            checks["QuickWallpaperSelectsBlur"] = VM.State.BlurWallpaper;
             await SelectOption(1, "96 px");
             checks["QuickIconSizeAppliesImmediately"] = VM.State.IconSize == 96;
             await SelectOption(2, "24 px");
@@ -52,6 +58,7 @@ public sealed partial class MainWindow
             foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).ToArray())
                 if (popup.Child is MenuFlyoutPresenter) popup.IsOpen = false;
             quickSettings.Hide(); VM.State.IconSize = originalIconSize; VM.State.NameFontSize = originalFontSize; VM.Save();
+            SetBlurWallpaper(originalBlur);
         }
         await Task.Delay(100);
         checks["QuickSettingsLeavesNoOrphanPopup"] = !VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).Any(p => p.IsOpen && p.Child is MenuFlyoutPresenter);

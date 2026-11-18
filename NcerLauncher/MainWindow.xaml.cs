@@ -146,7 +146,7 @@ public sealed partial class MainWindow : Window
     public void ExitApp()
     {
         exiting = true; ++visibilityGeneration; transition.Stop(); refreshTimer.Stop(); EndDrag(false); ResetFolder(); VM.Save(); VM.Usage.FlushAsync().GetAwaiter().GetResult(); shell.Dispose();
-        settings?.Close(); Close(); Application.Current.Exit();
+        DisposeFolderBackdrop(); wallpaperBlend?.Dispose(); settings?.Close(); Close(); Application.Current.Exit();
     }
     public void ApplyAppearance()
     {
@@ -159,6 +159,7 @@ public sealed partial class MainWindow : Window
         Tint.Background = accessibility.HighContrast ? (Brush)Application.Current.Resources["SolidBackgroundFillColorBaseBrush"] : new SolidColorBrush(Windows.UI.Color.FromArgb(opaque ? (byte)255 : (byte)(light ? 120 : 105), light ? (byte)235 : (byte)8, light ? (byte)240 : (byte)15, light ? (byte)248 : (byte)28));
         StatusText.Foreground = new SolidColorBrush(light ? Colors.Black : Colors.White);
         ApplyInputAndFolderAppearance(light, opaque);
+        RefreshBackgroundEffects();
         if (loaded && !initializing) _ = transition.MoveTo(transition.State is LauncherVisibility.Opening or LauncherVisibility.Visible, TransitionEffects && opacityAvailable);
     }
     private void ApplyTransitionFrame(double progress)
@@ -167,7 +168,7 @@ public sealed partial class MainWindow : Window
         var visual = ElementCompositionPreview.GetElementVisual(Surface);
         visual.CenterPoint = new Vector3((float)Surface.ActualWidth / 2, (float)Surface.ActualHeight / 2, 0);
         visual.Scale = new Vector3(TransitionEffects ? (float)(.94 + .06 * progress) : 1);
-        Wallpaper.Opacity = TransitionEffects && SharpWallpaper.Source is not null ? progress : 1;
+        ApplyWallpaperReveal(progress);
         if (Environment.GetCommandLineArgs().Contains("--benchmark-reopen")) transitionTrace.Add(new { TimeMs = Environment.TickCount64, Progress = progress, State = transition.State.ToString(), NativeOpacityAvailable = opacityAvailable });
     }
     private void Animate(UIElement element, int milliseconds, bool appearing, bool slide = false)

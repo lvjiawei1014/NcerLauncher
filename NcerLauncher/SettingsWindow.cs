@@ -73,6 +73,9 @@ public sealed partial class SettingsWindow : Window
             var theme = new ComboBox { Header = "主题", ItemsSource = new[] { "跟随系统", "浅色", "深色" }, SelectedIndex = owner.VM.State.Theme == "Light" ? 1 : owner.VM.State.Theme == "Dark" ? 2 : 0, Width = 220 };
             theme.SelectionChanged += (_, _) => { owner.VM.State.Theme = theme.SelectedIndex == 1 ? "Light" : theme.SelectedIndex == 2 ? "Dark" : "Default"; owner.VM.Save(); owner.ApplyAppearance(); navigation.RequestedTheme = owner.VM.State.Theme switch { "Light" => ElementTheme.Light, "Dark" => ElementTheme.Dark, _ => ElementTheme.Default }; body.RequestedTheme = navigation.RequestedTheme; };
             body.Children.Add(theme);
+            var wallpaperMode = new ComboBox { Header = "背景显示", ItemsSource = new[] { "模糊", "原图" }, SelectedIndex = owner.VM.State.BlurWallpaper ? 0 : 1, Width = 220 };
+            wallpaperMode.SelectionChanged += (_, _) => { if (wallpaperMode.SelectedIndex >= 0) owner.SetBlurWallpaper(wallpaperMode.SelectedIndex == 0); };
+            body.Children.Add(wallpaperMode);
             var iconBackground = new ToggleSwitch { Header = "显示应用图标圆角背景", IsOn = owner.VM.State.ShowIconBackground };
             iconBackground.Toggled += (_, _) => { owner.VM.State.ShowIconBackground = iconBackground.IsOn; owner.VM.Save(); };
             body.Children.Add(iconBackground);
@@ -80,7 +83,7 @@ public sealed partial class SettingsWindow : Window
             size.ValueChanged += (_, _) => { owner.VM.State.IconSize = (int)size.Value; owner.VM.Save(); }; body.Children.Add(size);
             var nameSize = new Slider { Header = "应用和文件夹名称字体大小", Minimum = 10, Maximum = 24, StepFrequency = 1, Value = owner.VM.State.NameFontSize, Width = 320, HorizontalAlignment = HorizontalAlignment.Left };
             nameSize.ValueChanged += (_, _) => { owner.VM.State.NameFontSize = (int)nameSize.Value; owner.VM.Save(); }; body.Children.Add(nameSize);
-            body.Children.Add(new TextBlock { Text = "背景使用所在显示器的模糊壁纸。动画、透明度与高对比度遵循 Windows 辅助功能设置。", TextWrapping = TextWrapping.Wrap, Opacity = .65 });
+            body.Children.Add(new TextBlock { Text = "背景使用所在显示器的壁纸，可选择模糊或原图。文件夹展开时，后方整个主界面会模糊。动画、透明度与高对比度遵循 Windows 辅助功能设置。", TextWrapping = TextWrapping.Wrap, Opacity = .65 });
         }
         else if (navigation.SelectedItem == navigation.MenuItems[2])
         {

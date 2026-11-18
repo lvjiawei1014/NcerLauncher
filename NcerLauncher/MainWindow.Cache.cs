@@ -49,6 +49,7 @@ public sealed partial class MainWindow
     private int wallpaperRequest;
     private bool wallpaperLoading;
     private string? wallpaperPath;
+    private int wallpaperDecodeWidth, wallpaperDecodeHeight;
     private async void RefreshWallpaper(bool invalidate = false)
     {
         Native.GetCursorPos(out var point);
@@ -62,29 +63,31 @@ public sealed partial class MainWindow
             wallpaperLookupCount++;
             var paths = await VM.Images.WallpaperAsync(point.X, point.Y);
             if (request != wallpaperRequest) return;
-            if (paths is not null && paths.BlurredPath != wallpaperPath)
+            int desiredWidth = Math.Max(1, AppWindow.Size.Width), desiredHeight = Math.Max(1, AppWindow.Size.Height);
+            if (paths is not null && (paths.BlurredPath != wallpaperPath || desiredWidth != wallpaperDecodeWidth || desiredHeight != wallpaperDecodeHeight))
             {
-                async Task<BitmapImage> Decode(string path)
+                async Task<BitmapImage> Decode(string path, bool sharp)
                 {
                     var file = await StorageFile.GetFileFromPathAsync(path);
                     using var stream = await file.OpenReadAsync();
-                    var bitmap = new BitmapImage { DecodePixelWidth = 1600 };
+                    int decodeWidth = 1600;
+                    if (sharp)
+                    {
+                        var decoder = await Windows.Graphics.Imaging.BitmapDecoder.CreateAsync(stream);
+                        double scale = Math.Min(1, Math.Max((double)desiredWidth / decoder.PixelWidth, (double)desiredHeight / decoder.PixelHeight));
+                        decodeWidth = Math.Max(1, (int)Math.Ceiling(decoder.PixelWidth * scale));
+                        stream.Seek(0);
+                    }
+                    var bitmap = new BitmapImage { DecodePixelWidth = decodeWidth };
                     await bitmap.SetSourceAsync(stream);
                     return bitmap;
                 }
-                var images = await Task.WhenAll(Decode(paths.SharpPath), Decode(paths.BlurredPath));
+                var images = await Task.WhenAll(Decode(paths.SharpPath, true), Decode(paths.BlurredPath, false));
                 while (transition.State is LauncherVisibility.Opening or LauncherVisibility.Closing) await transition.Completion;
                 if (request != wallpaperRequest) return;
                 SharpWallpaper.Source = images[0]; Wallpaper.Source = images[1];
-                wallpaperPath = paths.BlurredPath;
+                wallpaperPath = paths.BlurredPath; wallpaperDecodeWidth = desiredWidth; wallpaperDecodeHeight = desiredHeight;
                 ApplyTransitionFrame(transition.Progress);
-                if (transition.State == LauncherVisibility.Visible && TransitionEffects)
-                {
-                    var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(Wallpaper);
-                    var fade = visual.Compositor.CreateScalarKeyFrameAnimation();
-                    fade.InsertKeyFrame(0, 0); fade.InsertKeyFrame(1, 1);
-                    fade.Duration = TimeSpan.FromMilliseconds(120); visual.StartAnimation("Opacity", fade);
-                }
             }
             wallpaperChecked = DateTime.UtcNow;
         }

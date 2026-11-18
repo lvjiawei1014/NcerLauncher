@@ -26,6 +26,17 @@ public sealed partial class SettingsWindow
             await owner.SaveUiSnapshotAsync("guidance-page", navigation);
             SelectPage("常规");
             checks["GuideSettingsTargetSelectsGeneral"] = body.Children.OfType<ToggleSwitch>().Any(t => (string)t.Header == "登录 Windows 时启动");
+            SelectPage("外观");
+            bool originalBlur = owner.VM.State.BlurWallpaper;
+            try
+            {
+                var mode = body.Children.OfType<ComboBox>().Single(c => (string?)c.Header == "背景显示");
+                mode.SelectedIndex = 1;
+                checks["AppearanceSelectsSharpWallpaper"] = !owner.VM.State.BlurWallpaper;
+                mode.SelectedIndex = 0;
+                checks["AppearanceSelectsBlurredWallpaper"] = owner.VM.State.BlurWallpaper;
+            }
+            finally { owner.SetBlurWallpaper(originalBlur); }
         }
         finally { Close(); }
         return checks;
