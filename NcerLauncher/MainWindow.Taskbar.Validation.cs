@@ -1,0 +1,70 @@
+using System.Text.Json;
+using Microsoft.UI.Xaml;
+using NcerLauncher.Core;
+using NcerLauncher.Services;
+
+namespace NcerLauncher;
+public sealed partial class MainWindow
+{
+    private async Task RunTaskbarValidationAsync()
+    {
+        if (InteractionDataDirectory is not { } directory || !Environment.GetCommandLineArgs().Contains("--validate-taskbar")) return;
+        var checks = new Dictionary<string, bool>();
+        await File.WriteAllTextAsync(Path.Combine(directory, "taskbar-progress.txt"), "Started");
+        try
+        {
+            await Task.Delay(1500);
+            HideLauncher();
+            await Task.Delay(300);
+            await taskbarEntry!.SetEnabledAsync(true);
+            await File.AppendAllTextAsync(Path.Combine(directory, "taskbar-progress.txt"), "\n" + TaskbarEntryStatus);
+            for (int i = 0; i < 80 && !File.Exists(Path.Combine(directory, "native-enabled.json")) && !TaskbarEntryStatus.StartsWith("故障") && !TaskbarEntryStatus.StartsWith("不兼容"); ++i) await Task.Delay(250);
+            checks["NativeEntryEnabled"] = TaskbarEntryStatus.StartsWith("已启用");
+            for (int i = 0; i < 20 && transition.State != LauncherVisibility.Visible; ++i) await Task.Delay(250);
+            checks["NativeButtonOpensLauncher"] = transition.State == LauncherVisibility.Visible;
+            checks["SearchFocused"] = ReferenceEquals(Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(Root.XamlRoot), SearchBox);
+            var monitor = Native.MonitorFromPoint(default, 1);
+            var info = new Native.MONITORINFO { Size = (uint)System.Runtime.InteropServices.Marshal.SizeOf<Native.MONITORINFO>() };
+            Native.GetMonitorInfo(monitor, ref info);
+            checks["PrimaryMonitor"] = AppWindow.Position.X == info.Monitor.Left && AppWindow.Position.Y == info.Monitor.Top;
+            if (File.Exists(Path.Combine(directory, "native-enabled.json")))
+            {
+                using var native = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(directory, "native-enabled.json")));
+                checks["NativeLayoutReservesSpace"] = native.RootElement.GetProperty("buttonWidth").GetDouble() == 48 && native.RootElement.GetProperty("leftmostExistingItem").GetDouble() >= 48;
+            }
+            await taskbarEntry.SetEnabledAsync(false);
+            checks["Disabled"] = TaskbarEntryStatus == "未启用";
+            if (File.Exists(Path.Combine(directory, "native-restored.json")))
+            {
+                using var restored = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(directory, "native-restored.json")));
+                checks["NativeLayoutRestored"] = restored.RootElement.GetProperty("marginRestored").GetBoolean();
+            }
+            await taskbarEntry.SetEnabledAsync(true);
+            for (int i = 0; i < 60 && !TaskbarEntryStatus.StartsWith("已启用") && !TaskbarEntryStatus.StartsWith("故障") && !TaskbarEntryStatus.StartsWith("不兼容"); ++i) await Task.Delay(250);
+            checks["ReenabledWithoutExplorerRestart"] = TaskbarEntryStatus.StartsWith("已启用");
+            var disabling = taskbarEntry.SetEnabledAsync(false);
+            var enabling = taskbarEntry.SetEnabledAsync(true);
+            await Task.WhenAll(disabling, enabling);
+            for (int i = 0; i < 60 && !TaskbarEntryStatus.StartsWith("已启用") && !TaskbarEntryStatus.StartsWith("故障"); ++i) await Task.Delay(250);
+            checks["RapidToggleEndsEnabled"] = TaskbarEntryStatus.StartsWith("已启用");
+            // Exercise recovery when the external manager disappears without sending stop.
+            string recoveryReport = Path.Combine(directory, "native-restored.json");
+            File.Delete(recoveryReport);
+            taskbarEntry.TerminateHostForValidation();
+            for (int i = 0; i < 20 && !File.Exists(recoveryReport); ++i) await Task.Delay(250);
+            checks["ManagerExitRemovesEntry"] = File.Exists(recoveryReport);
+            if (File.Exists(recoveryReport))
+            {
+                using var recovery = JsonDocument.Parse(await File.ReadAllTextAsync(recoveryReport));
+                checks["ManagerExitRestoresLayout"] = recovery.RootElement.GetProperty("marginRestored").GetBoolean();
+            }
+        }
+        catch (Exception ex) { await File.WriteAllTextAsync(Path.Combine(directory, "taskbar-error.txt"), ex.ToString()); checks["NoException"] = false; }
+        finally
+        {
+            await taskbarEntry!.SetEnabledAsync(false);
+            await File.WriteAllTextAsync(Path.Combine(directory, "taskbar-validation.json"), JsonSerializer.Serialize(new { checks, Status = TaskbarEntryStatus }, new JsonSerializerOptions { WriteIndented = true }));
+            ExitApp();
+        }
+    }
+}

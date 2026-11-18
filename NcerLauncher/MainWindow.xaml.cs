@@ -69,7 +69,7 @@ public sealed partial class MainWindow : Window
         ApplyHotkey();
         VM.Changed += () => { EndDrag(false); if (!animateReflow) FinishFolderForResize(); visualRevision++; if (loaded) Render(); };
         VM.PropertyChanged += (_, _) => { StatusText.Text = VM.Status; if (loaded) EmptyState.Visibility = tiles.Count == 0 && !VM.IsRefreshing ? Visibility.Visible : Visibility.Collapsed; };
-        Root.Loaded += async (_, _) => { loaded = true; ApplyAppearance(); CenterSearchContent(); Render(); rootReady.TrySetResult(); if (InteractionDataDirectory is null) await VM.RefreshAsync(); await RunReopenBenchmarkAsync(); await RunInteractionValidationAsync(); };
+        Root.Loaded += async (_, _) => { loaded = true; ApplyAppearance(); CenterSearchContent(); Render(); rootReady.TrySetResult(); if (InteractionDataDirectory is null) await VM.RefreshAsync(); await RunReopenBenchmarkAsync(); await RunInteractionValidationAsync(); await RunTaskbarValidationAsync(); };
         Root.AddHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler(Wheel), true);
         Activated += (_, e) => { Native.SuppressFullscreenClassification(hwnd); AppWindow.IsShownInSwitchers = InteractionDataDirectory is not null; Native.HideFromTaskbar(hwnd); Native.RemoveLauncherFrame(hwnd); if (e.WindowActivationState == WindowActivationState.Deactivated && (dragId is not null || pressedTile is not null)) EndDrag(false); if (e.WindowActivationState == WindowActivationState.Deactivated && !initializing && !keepOpenForDiagnostics && !dialogOpen && dragId is null && !hiding) HideLauncher(); };
         AppWindow.Closing += (_, e) => { if (!exiting) { e.Cancel = true; HideLauncher(); } };
@@ -77,6 +77,7 @@ public sealed partial class MainWindow : Window
         shell.AppearanceChanged += () => DispatcherQueue.TryEnqueue(() => { ApplyAppearance(); wallpaperChecked = DateTime.MinValue; if (Native.IsWindowVisible(hwnd)) RefreshWallpaper(true); });
         refreshTimer = DispatcherQueue.CreateTimer(); refreshTimer.Interval = TimeSpan.FromMinutes(2);
         refreshTimer.Tick += async (_, _) => { if (InteractionDataDirectory is null && !Native.IsWindowVisible(hwnd) && !dialogOpen && dragId is null) await VM.RefreshAsync(); }; refreshTimer.Start();
+        InitializeTaskbarEntry();
     }
     public bool ApplyHotkey()
     {
@@ -87,7 +88,7 @@ public sealed partial class MainWindow : Window
     private void PositionWindow()
     {
         Native.GetCursorPos(out var point);
-        var monitor = Native.MonitorFromPoint(point, 2);
+        var monitor = primaryMonitor ? Native.MonitorFromPoint(default, 1) : Native.MonitorFromPoint(point, 2);
         var info = new Native.MONITORINFO { Size = (uint)System.Runtime.InteropServices.Marshal.SizeOf<Native.MONITORINFO>() };
         Native.GetMonitorInfo(monitor, ref info);
         var r = info.Monitor;
@@ -110,7 +111,8 @@ public sealed partial class MainWindow : Window
         await EnsureRootReadyAsync(); RefreshWallpaper();
         await ReportBackgroundStartupAsync();
     }
-    public async void ShowLauncher()
+    public void ShowLauncher() { primaryMonitor = false; ShowLauncherCore(); }
+    private async void ShowLauncherCore()
     {
         int generation = ++visibilityGeneration;
         await EnsureRootReadyAsync();
@@ -145,6 +147,7 @@ public sealed partial class MainWindow : Window
     }
     public void ExitApp()
     {
+        activationServer?.Dispose(); taskbarEntry?.Dispose();
         exiting = true; ++visibilityGeneration; transition.Stop(); refreshTimer.Stop(); EndDrag(false); ResetFolder(); VM.Save(); VM.Usage.FlushAsync().GetAwaiter().GetResult(); shell.Dispose();
         DisposeFolderBackdrop(); wallpaperBlend?.Dispose(); settings?.Close(); Close(); Application.Current.Exit();
     }

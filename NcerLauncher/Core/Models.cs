@@ -46,6 +46,7 @@ public sealed class LauncherState
     public uint HotkeyModifiers { get; set; } = 1;
     public uint HotkeyKey { get; set; } = 32;
     public bool StartWithWindows { get; set; }
+    public bool TaskbarEntryEnabled { get; set; }
 }
 public sealed record PinEntry(DateTimeOffset PinnedUtc, long Order);
 

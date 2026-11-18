@@ -28,7 +28,8 @@ public sealed partial class SettingsWindow : Window
         navigation.Content = new ScrollViewer { Content = body, HorizontalContentAlignment = HorizontalAlignment.Stretch, HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         navigation.SelectionChanged += (_, _) => Render(); Content = navigation; navigation.SelectedItem = navigation.MenuItems[0];
         owner.VM.Changed += OnChanged;
-        Closed += (_, _) => owner.VM.Changed -= OnChanged;
+        owner.TaskbarEntryChanged += UpdateTaskbarEntry;
+        Closed += (_, _) => { owner.VM.Changed -= OnChanged; owner.TaskbarEntryChanged -= UpdateTaskbarEntry; };
     }
     internal void SelectPage(string name)
     {
@@ -50,6 +51,7 @@ public sealed partial class SettingsWindow : Window
                 catch (Exception ex) { notice.Text = "无法修改开机启动：" + ex.Message; }
             };
             body.Children.Add(startup);
+            AddTaskbarEntrySettings();
             body.Children.Add(new TextBlock { Text = "呼出快捷键", FontSize = 17 });
             var modifiers = new ComboBox { Header = "组合键", ItemsSource = new[] { "Ctrl + Alt", "Ctrl + Shift", "Alt + Shift", "Alt" }, SelectedIndex = owner.VM.State.HotkeyModifiers == 1 ? 3 : owner.VM.State.HotkeyModifiers == 6 ? 1 : owner.VM.State.HotkeyModifiers == 5 ? 2 : 0, Width = 220 };
             var keys = new[] { "Space" }.Concat(Enumerable.Range(1, 11).Select(i => "F" + i)).Concat(Enumerable.Range('A', 26).Select(i => ((char)i).ToString())).ToList();
