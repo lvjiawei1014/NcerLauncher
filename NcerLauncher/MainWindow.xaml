@@ -19,6 +19,7 @@
   <Image x:Name="SharpWallpaper" Stretch="UniformToFill" IsHitTestVisible="False"/>
   <Image x:Name="Wallpaper" Stretch="UniformToFill" IsHitTestVisible="False"/>
   <Border x:Name="Tint" Background="#650B1220" IsHitTestVisible="False"/>
+  <Grid x:Name="LauncherContent">
   <Grid x:Name="Surface" Margin="32,32,32,24" RowSpacing="16">
    <Grid.RowDefinitions><RowDefinition Height="60"/><RowDefinition Height="*"/><RowDefinition Height="42"/></Grid.RowDefinitions>
    <TextBox x:Name="SearchBox" Width="320" Height="40" Padding="12,0,12,0" FontSize="14" VerticalContentAlignment="Center" VerticalAlignment="Center" HorizontalAlignment="Center" PlaceholderText="搜索应用" CornerRadius="10" TextChanged="Search_TextChanged" KeyDown="Search_KeyDown" TextCompositionStarted="Search_CompositionStarted" TextCompositionEnded="Search_CompositionEnded" AutomationProperties.Name="搜索应用"/>
@@ -36,6 +37,7 @@
     <Button x:Name="SettingsButton" Grid.Column="2" HorizontalAlignment="Right" Background="Transparent" BorderThickness="0" ToolTipService.ToolTip="快捷设置" AutomationProperties.Name="快捷设置"><FontIcon Glyph="&#xE713;" FontSize="18"/></Button>
    </Grid>
   </Border>
+  </Grid>
   <Grid x:Name="FolderBackdrop" IsHitTestVisible="False"/>
   <Grid x:Name="FolderOverlay" Background="Transparent" Visibility="Collapsed" Tapped="FolderOutside_Tapped">
    <Border x:Name="FolderPanel" Width="620" MaxHeight="650" Margin="24" Padding="28" CornerRadius="28" HorizontalAlignment="Center" VerticalAlignment="Center" Tapped="FolderPanel_Tapped">

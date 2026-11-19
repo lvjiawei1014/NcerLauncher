@@ -29,6 +29,8 @@ public sealed class LauncherViewModel : INotifyPropertyChanged
         var node = JsonSerializer.SerializeToNode(State)!.AsObject();
         node.Remove(nameof(LauncherState.Guidance));
         node.Remove(nameof(LauncherState.BlurWallpaper));
+        node.Remove(nameof(LauncherState.HideWallpaper));
+        node.Remove(nameof(LauncherState.TranslucentTintOpacity));
         return node.ToJsonString() + JsonSerializer.Serialize(Apps.OrderBy(a => a.Id));
     }
     public void SaveGuidance()

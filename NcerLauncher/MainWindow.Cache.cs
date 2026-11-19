@@ -52,8 +52,17 @@ public sealed partial class MainWindow
     private int wallpaperDecodeWidth, wallpaperDecodeHeight;
     private async void RefreshWallpaper(bool invalidate = false)
     {
+        if (VM.State.HideWallpaper) return;
         Native.GetCursorPos(out var point);
-        var monitor = Native.MonitorFromPoint(point, 2);
+        var monitor = Native.IsWindowVisible(hwnd) ? Native.MonitorFromWindow(hwnd, 2)
+            : primaryMonitor ? Native.MonitorFromPoint(default, 1) : Native.MonitorFromPoint(point, 2);
+        var info = new Native.MONITORINFO { Size = (uint)System.Runtime.InteropServices.Marshal.SizeOf<Native.MONITORINFO>() };
+        if (Native.GetMonitorInfo(monitor, ref info))
+        {
+            var bounds = info.Monitor;
+            point.X = bounds.Left + (bounds.Right - bounds.Left) / 2;
+            point.Y = bounds.Top + (bounds.Bottom - bounds.Top) / 2;
+        }
         if (!invalidate && monitor == wallpaperMonitor && (wallpaperLoading || DateTime.UtcNow - wallpaperChecked < TimeSpan.FromMinutes(2))) return;
         wallpaperMonitor = monitor;
         wallpaperLoading = true;

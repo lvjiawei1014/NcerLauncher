@@ -22,6 +22,8 @@ public sealed class FolderEntry
     public string? SourcePath { get; set; }
 }
 
+public enum BackgroundMode { BlurredWallpaper, SharpWallpaper, Translucent }
+
 public sealed class LauncherState
 {
     public GuidanceState Guidance { get; set; } = new();
@@ -43,6 +45,18 @@ public sealed class LauncherState
     public int NameFontSize { get; set; } = 14;
     public bool ShowIconBackground { get; set; }
     public bool BlurWallpaper { get; set; } = true;
+    public bool HideWallpaper { get; set; } = true;
+    public int TranslucentTintOpacity { get; set; } = 75;
+    [JsonIgnore]
+    public BackgroundMode BackgroundMode
+    {
+        get => HideWallpaper ? BackgroundMode.Translucent : BlurWallpaper ? BackgroundMode.BlurredWallpaper : BackgroundMode.SharpWallpaper;
+        set
+        {
+            HideWallpaper = value == BackgroundMode.Translucent;
+            if (!HideWallpaper) BlurWallpaper = value == BackgroundMode.BlurredWallpaper;
+        }
+    }
     public uint HotkeyModifiers { get; set; } = 1;
     public uint HotkeyKey { get; set; } = 32;
     public bool StartWithWindows { get; set; }

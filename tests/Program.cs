@@ -42,7 +42,9 @@ try
 {
     Check(!state.ShowIconBackground, "Icon background defaults off");
     state.HotkeyModifiers = 1; state.HotkeyKey = 32;
-    var store = new StateStore(temp); store.Save(state); state.IconSize = 88; state.ShowIconBackground = true; store.Save(state);
+    var store = new StateStore(temp);
+    Check(store.Load().BackgroundMode == BackgroundMode.Translucent, "New profiles default to translucency");
+    store.Save(state); state.IconSize = 88; state.ShowIconBackground = true; store.Save(state);
     Check(store.Load().ShowIconBackground, "Icon background preference survives reload");
     Check(store.Load().HotkeyModifiers == 1 && store.Load().HotkeyKey == 32, "Alt Space shortcut survives reload");
     Check(new AppEntry("test", "Icon", "test") { IconLocation = "first.ico,0" } is { } original && original.IconKey != (original with { IconLocation = "second.ico,0" }).IconKey, "Icon resource changes invalidate cached images");
@@ -50,11 +52,30 @@ try
     File.WriteAllText(Path.Combine(temp, "settings.json"), "broken");
     Check(store.Load().IconSize == 72 && store.RecoveryMessage is not null, "Corrupt configuration recovers previous backup");
     store.Save(store.Load()); Check(store.Load().IconSize == 72, "Recovery save remains valid");
-    Check(new LauncherState().BlurWallpaper, "Old configurations default to blurred wallpaper");
-    var wallpaperState = store.Load(); wallpaperState.BlurWallpaper = false; store.Save(wallpaperState);
-    Check(!store.Load().BlurWallpaper, "Sharp wallpaper preference survives restart");
-    wallpaperState.BlurWallpaper = true; store.Save(wallpaperState);
-    Check(store.Load().BlurWallpaper, "Blurred wallpaper preference survives restart");
+    string settingsFile = Path.Combine(temp, "settings.json");
+    File.WriteAllText(settingsFile, """{"Version":3}""");
+    Check(store.Load().BackgroundMode == BackgroundMode.Translucent, "Configurations without a background preference default to translucency");
+    Check(store.Load().TranslucentTintOpacity == 75, "Legacy configurations default to 75 percent translucent tint opacity");
+    File.WriteAllText(settingsFile, """{"Version":3,"BlurWallpaper":true}""");
+    Check(store.Load().BackgroundMode == BackgroundMode.BlurredWallpaper, "Legacy blur wallpaper preference is preserved");
+    File.WriteAllText(settingsFile, """{"Version":3,"BlurWallpaper":false}""");
+    var wallpaperState = store.Load();
+    Check(wallpaperState.BackgroundMode == BackgroundMode.SharpWallpaper, "Legacy sharp wallpaper preference is preserved");
+    File.WriteAllText(settingsFile, """{"Version":3,"HideWallpaper":true,"BlurWallpaper":false}""");
+    var restored = store.Load();
+    Check(restored.BackgroundMode == BackgroundMode.Translucent, "Legacy hidden wallpaper preference maps to translucency");
+    File.WriteAllText(settingsFile, """{"Version":3,"HideWallpaper":true,"BlurWallpaper":false,"BackgroundWithoutBlur":true}""");
+    restored = store.Load();
+    restored.TranslucentTintOpacity = 35;
+    store.Save(restored);
+    restored = store.Load();
+    Check(restored.BackgroundMode == BackgroundMode.Translucent && !restored.BlurWallpaper && restored.Version == 3,
+        "Existing translucency survives restart while preserving the wallpaper preference and layout version");
+    Check(restored.TranslucentTintOpacity == 35, "Translucent tint opacity survives restart");
+    restored.BackgroundMode = BackgroundMode.BlurredWallpaper; store.Save(restored);
+    Check(store.Load().BackgroundMode == BackgroundMode.BlurredWallpaper, "Blurred wallpaper preference survives restart");
+    restored.BackgroundMode = BackgroundMode.SharpWallpaper; store.Save(restored);
+    Check(store.Load().BackgroundMode == BackgroundMode.SharpWallpaper, "Sharp wallpaper preference survives restart");
 }
 finally { Directory.Delete(temp, true); }
 var many = Enumerable.Range(0, 500).Select(i => new AppEntry(i.ToString(), "测试应用 " + i, "app" + i)).ToList();

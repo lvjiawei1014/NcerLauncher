@@ -43,10 +43,10 @@ public sealed partial class MainWindow
         quickSettings.Items.Add(Sizes("名称字体大小", "QuickNameSize", Enumerable.Range(10, 15).ToArray(), VM.State.NameFontSize,
             size => { VM.State.NameFontSize = size; VM.Save(); }));
         var background = new MenuFlyoutSubItem { Text = "背景显示" };
-        foreach (bool blur in new[] { true, false })
+        foreach (var (mode, label) in BackgroundOptions)
         {
-            var item = new RadioMenuFlyoutItem { Text = blur ? "模糊" : "原图", GroupName = "QuickBackground", IsChecked = VM.State.BlurWallpaper == blur };
-            item.Click += (_, _) => SetBlurWallpaper(blur);
+            var item = new RadioMenuFlyoutItem { Text = label, GroupName = "QuickBackground", IsChecked = VM.State.BackgroundMode == mode };
+            item.Click += (_, _) => SetBackgroundMode(mode);
             background.Items.Add(item);
         }
         quickSettings.Items.Add(background);

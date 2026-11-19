@@ -22,6 +22,7 @@ internal static class Native
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] internal static extern nint GetWindowLongPtr(nint hwnd, int index);
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)] private static extern nint SetWindowLongPtr(nint hwnd, int index, nint value);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool SetLayeredWindowAttributes(nint hwnd, uint color, byte alpha, uint flags);
+    private const long LayeredWindowStyle = 0x80000;
     internal static void HideFromTaskbar(nint hwnd)
     {
         long style = GetWindowLongPtr(hwnd, -20).ToInt64();
@@ -33,15 +34,54 @@ internal static class Native
     internal static bool SetWindowOpacity(nint hwnd, double opacity)
     {
         long style = GetWindowLongPtr(hwnd, -20).ToInt64();
-        if ((style & 0x80000) == 0) SetWindowLongPtr(hwnd, -20, (nint)(style | 0x80000L));
+        if ((style & LayeredWindowStyle) == 0) SetWindowLongPtr(hwnd, -20, (nint)(style | LayeredWindowStyle));
         if (SetLayeredWindowAttributes(hwnd, 0, (byte)Math.Clamp(Math.Round(opacity * 255), 0, 255), 2)) return true;
         // Removing the layered style restores an ordinary fully opaque window on failure.
-        SetWindowLongPtr(hwnd, -20, (nint)(GetWindowLongPtr(hwnd, -20).ToInt64() & ~0x80000L));
+        ClearWindowOpacity(hwnd);
         return false;
+    }
+    internal static void ClearWindowOpacity(nint hwnd)
+    {
+        long style = GetWindowLongPtr(hwnd, -20).ToInt64();
+        if ((style & LayeredWindowStyle) != 0)
+            SetWindowLongPtr(hwnd, -20, (nint)(style & ~LayeredWindowStyle));
     }
     internal const uint DwmBorderColor = 34, DwmCornerPreference = 33;
     internal const uint DwmColorNone = 0xfffffffe, DwmDoNotRound = 1;
     [DllImport("dwmapi.dll")] internal static extern int DwmSetWindowAttribute(nint hwnd, uint attribute, in uint value, uint size);
+    [StructLayout(LayoutKind.Sequential)] private struct DwmBlurBehind { public uint Flags; public int Enabled; public nint Region; public int TransitionOnMaximized; }
+    [DllImport("dwmapi.dll")] private static extern int DwmEnableBlurBehindWindow(nint hwnd, in DwmBlurBehind options);
+    [DllImport("gdi32.dll")] private static extern nint CreateRectRgn(int left, int top, int right, int bottom);
+    [DllImport("gdi32.dll")] private static extern int DeleteObject(nint handle);
+    [DllImport("gdi32.dll")] private static extern nint GetStockObject(int index);
+    [DllImport("user32.dll")] private static extern int FillRect(nint dc, in RECT rect, nint brush);
+    [DllImport("user32.dll")] private static extern int GetClientRect(nint hwnd, out RECT rect);
+    [DllImport("user32.dll")] private static extern nint GetDC(nint hwnd);
+    [DllImport("user32.dll")] private static extern int ReleaseDC(nint hwnd, nint dc);
+
+    internal static bool SetPerPixelTransparency(nint hwnd, bool enabled)
+    {
+        // On modern Windows this enables alpha compositing. The empty region excludes the client from legacy blur.
+        nint region = enabled ? CreateRectRgn(0, 0, 0, 0) : 0;
+        if (enabled && region == 0) return false;
+        try
+        {
+            var options = new DwmBlurBehind { Flags = enabled ? 3u : 1u, Enabled = enabled ? 1 : 0, Region = region };
+            return DwmEnableBlurBehindWindow(hwnd, in options) >= 0;
+        }
+        finally { if (region != 0) DeleteObject(region); }
+    }
+
+    internal static bool ClearClientAlpha(nint hwnd, nint dc)
+        => GetClientRect(hwnd, out var rect) != 0 && FillRect(dc, in rect, GetStockObject(4)) != 0;
+
+    internal static void ClearClientAlpha(nint hwnd)
+    {
+        nint dc = GetDC(hwnd);
+        if (dc == 0) return;
+        try { ClearClientAlpha(hwnd, dc); }
+        finally { ReleaseDC(hwnd, dc); }
+    }
     internal static bool RemoveLauncherFrame(nint hwnd)
     {
         uint border = DwmColorNone, corners = DwmDoNotRound;
@@ -56,6 +96,7 @@ internal static class Native
     [DllImport("user32.dll")] internal static extern bool GetCursorPos(out POINT point);
     [DllImport("user32.dll")] internal static extern uint GetDpiForWindow(nint hwnd);
     [DllImport("user32.dll")] internal static extern nint MonitorFromPoint(POINT pt, uint flags);
+    [DllImport("user32.dll")] internal static extern nint MonitorFromWindow(nint hwnd, uint flags);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] internal static extern bool GetMonitorInfo(nint monitor, ref MONITORINFO info);
     [DllImport("user32.dll")] internal static extern bool SetForegroundWindow(nint hwnd);
     [DllImport("user32.dll")] internal static extern nint GetForegroundWindow();
@@ -96,6 +137,7 @@ public sealed class ShellIntegration : IDisposable
     private readonly nint hwnd;
     private readonly Native.SubclassProc callback;
     private Native.NOTIFYICONDATA tray;
+    private bool perPixelTransparency;
     public event Action? Toggle, Open, Settings, Refresh, Exit, DisplayChanged, AppearanceChanged;
     public ShellIntegration(nint handle)
     {
@@ -109,8 +151,18 @@ public sealed class ShellIntegration : IDisposable
         Native.UnregisterHotKey(hwnd, 1);
         return Native.RegisterHotKey(hwnd, 1, modifiers | 0x4000, key);
     }
+    internal bool SetPerPixelTransparency(bool enabled)
+    {
+        if (enabled == perPixelTransparency) return true;
+        if (!Native.SetPerPixelTransparency(hwnd, enabled)) return false;
+        perPixelTransparency = enabled;
+        if (enabled) Native.ClearClientAlpha(hwnd);
+        return true;
+    }
     private nint WindowProc(nint h, uint msg, nint w, nint l, nuint id, nuint data)
     {
+        if (perPixelTransparency && msg == 0x14 && Native.ClearClientAlpha(h, w)) return 1; // WM_ERASEBKGND
+        if (perPixelTransparency && msg == 0x031e) Native.SetPerPixelTransparency(h, true); // WM_DWMCOMPOSITIONCHANGED
         if (msg == 0x7c && w == -20 && !Environment.GetCommandLineArgs().Any(a => a.StartsWith("--interaction-data="))) // WM_STYLECHANGING / GWL_EXSTYLE
         {
             var result = Native.DefSubclassProc(h, msg, w, l);

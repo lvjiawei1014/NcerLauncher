@@ -30,6 +30,8 @@ public sealed partial class MainWindow : Window
     private bool initializing, opacityAvailable = true;
     private int notificationStateBefore;
     private bool TransitionEffects => ui.AnimationsEnabled && ui.AdvancedEffectsEnabled && !accessibility.HighContrast;
+    private bool AnimateLauncherTransition => TransitionEffects &&
+        (VM.State.HideWallpaper ? SystemBackdrop is UnblurredBackdrop : opacityAvailable);
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer refreshTimer;
     private SettingsWindow? settings;
     private int page, columns = 7, rows = 5, selection, visibilityGeneration;
@@ -46,6 +48,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        wallpaperBackground = Root.Background;
         InitializeQuickSettings();
         InitializeDragInteraction();
         InitializeGuidance();
@@ -105,6 +108,7 @@ public sealed partial class MainWindow : Window
         await rootReady.Task;
         Native.ShowWindow(hwnd, 0);
         initializing = false;
+        if (VM.State.HideWallpaper) ApplyAppearance();
     }
     public async void InitializeInBackground()
     {
@@ -130,7 +134,7 @@ public sealed partial class MainWindow : Window
         AppWindow.IsShownInSwitchers = InteractionDataDirectory is not null; Native.HideFromTaskbar(hwnd);
         Native.RemoveLauncherFrame(hwnd);
         SearchBox.Focus(FocusState.Programmatic);
-        _ = transition.MoveTo(true, TransitionEffects && opacityAvailable);
+        _ = transition.MoveTo(true, AnimateLauncherTransition);
         RefreshWallpaper();
     }
     public async void HideLauncher()
@@ -139,7 +143,7 @@ public sealed partial class MainWindow : Window
         CloseGuidance();
         EndDrag(false);
         hiding = true; int generation = ++visibilityGeneration;
-        await transition.MoveTo(false, TransitionEffects && opacityAvailable);
+        await transition.MoveTo(false, AnimateLauncherTransition);
         if (generation != visibilityGeneration) return;
         Native.ShowWindow(hwnd, 0); hiding = false;
         // Prepare the default page while hidden, including after search or folder navigation.
@@ -149,7 +153,7 @@ public sealed partial class MainWindow : Window
     {
         activationServer?.Dispose(); taskbarEntry?.Dispose();
         exiting = true; ++visibilityGeneration; transition.Stop(); refreshTimer.Stop(); EndDrag(false); ResetFolder(); VM.Save(); VM.Usage.FlushAsync().GetAwaiter().GetResult(); shell.Dispose();
-        DisposeFolderBackdrop(); wallpaperBlend?.Dispose(); settings?.Close(); Close(); Application.Current.Exit();
+        DisposeFolderBackdrop(); wallpaperBlend?.Dispose(); SystemBackdrop = null; settings?.Close(); Close(); Application.Current.Exit();
     }
     public void ApplyAppearance()
     {
@@ -157,20 +161,30 @@ public sealed partial class MainWindow : Window
         Root.RequestedTheme = VM.State.Theme switch { "Light" => ElementTheme.Light, "Dark" => ElementTheme.Dark, _ => ElementTheme.Default };
         bool light = Root.ActualTheme == ElementTheme.Light;
         bool opaque = accessibility.HighContrast || !ui.AdvancedEffectsEnabled;
-        Wallpaper.Visibility = opaque ? Visibility.Collapsed : Visibility.Visible;
-        SharpWallpaper.Visibility = opaque ? Visibility.Collapsed : Visibility.Visible;
-        Tint.Background = accessibility.HighContrast ? (Brush)Application.Current.Resources["SolidBackgroundFillColorBaseBrush"] : new SolidColorBrush(Windows.UI.Color.FromArgb(opaque ? (byte)255 : (byte)(light ? 120 : 105), light ? (byte)235 : (byte)8, light ? (byte)240 : (byte)15, light ? (byte)248 : (byte)28));
+        ApplyBackgroundAppearance(light, opaque);
         StatusText.Foreground = new SolidColorBrush(light ? Colors.Black : Colors.White);
         ApplyInputAndFolderAppearance(light, opaque);
-        RefreshBackgroundEffects();
-        if (loaded && !initializing) _ = transition.MoveTo(transition.State is LauncherVisibility.Opening or LauncherVisibility.Visible, TransitionEffects && opacityAvailable);
+        RefreshFolderBackdrop();
+        RefreshLauncherTransition();
+    }
+    private void RefreshLauncherTransition()
+    {
+        if (!loaded || initializing || exiting) return;
+        if (!AnimateLauncherTransition && transition.State is LauncherVisibility.Opening or LauncherVisibility.Closing)
+            _ = transition.MoveTo(transition.State == LauncherVisibility.Opening, false);
+        else
+            ApplyTransitionFrame(transition.Progress);
     }
     private void ApplyTransitionFrame(double progress)
     {
-        if (opacityAvailable) opacityAvailable = Native.SetWindowOpacity(hwnd, TransitionEffects ? progress : (progress > 0 ? 1 : 0));
+        if (!VM.State.HideWallpaper && opacityAvailable)
+            opacityAvailable = Native.SetWindowOpacity(hwnd, TransitionEffects ? progress : (progress > 0 ? 1 : 0));
+        // Fade the XAML scene while keeping the DWM backdrop and its per-pixel alpha intact.
+        ElementCompositionPreview.GetElementVisual(Root).Opacity =
+            VM.State.HideWallpaper && AnimateLauncherTransition ? (float)progress : 1;
         var visual = ElementCompositionPreview.GetElementVisual(Surface);
         visual.CenterPoint = new Vector3((float)Surface.ActualWidth / 2, (float)Surface.ActualHeight / 2, 0);
-        visual.Scale = new Vector3(TransitionEffects ? (float)(.94 + .06 * progress) : 1);
+        visual.Scale = new Vector3(AnimateLauncherTransition ? (float)(.94 + .06 * progress) : 1);
         ApplyWallpaperReveal(progress);
         if (Environment.GetCommandLineArgs().Contains("--benchmark-reopen")) transitionTrace.Add(new { TimeMs = Environment.TickCount64, Progress = progress, State = transition.State.ToString(), NativeOpacityAvailable = opacityAvailable });
     }

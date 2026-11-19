@@ -1,6 +1,7 @@
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.Win32;
@@ -14,10 +15,12 @@ public sealed partial class SettingsWindow : Window
     private readonly StackPanel body = new() { Spacing = 20, Margin = new Thickness(32), MaxWidth = 720, HorizontalAlignment = HorizontalAlignment.Left };
     private readonly NavigationView navigation = new() { PaneDisplayMode = NavigationViewPaneDisplayMode.Left, IsBackButtonVisible = NavigationViewBackButtonVisible.Collapsed, IsSettingsVisible = false, OpenPaneLength = 180 };
     private readonly TextBlock notice = new() { TextWrapping = TextWrapping.Wrap, FontSize = 13, Opacity = .7 };
+    private ComboBox? backgroundModeChoice;
+    private Slider? tintOpacityChoice;
     public SettingsWindow(MainWindow main)
     {
         owner = main; Title = "NcerLauncher · 设置";
-        SystemBackdrop = new MicaBackdrop();
+        ApplySettingsTheme();
         var work = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
         double scale = Native.GetDpiForWindow(WindowNative.GetWindowHandle(this)) / 96.0;
         int width = Math.Min((int)(900 * scale), work.Width - 48), height = Math.Min((int)(680 * scale), work.Height - 48);
@@ -26,21 +29,43 @@ public sealed partial class SettingsWindow : Window
         foreach (var (title, glyph) in new[] { ("常规", Symbol.Setting), ("外观", Symbol.Pictures), ("应用管理", Symbol.AllApps), ("使用指南", Symbol.Help) }) navigation.MenuItems.Add(new NavigationViewItem { Content = title, Icon = new SymbolIcon(glyph) });
         navigation.FooterMenuItems.Add(new NavigationViewItem { Content = "关于", Icon = new SymbolIcon(Symbol.Help) });
         navigation.Content = new ScrollViewer { Content = body, HorizontalContentAlignment = HorizontalAlignment.Stretch, HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-        navigation.SelectionChanged += (_, _) => Render(); Content = navigation; navigation.SelectedItem = navigation.MenuItems[0];
+        navigation.SelectionChanged += (_, _) => Render();
+        Content = navigation;
+        SystemBackdrop = new MicaBackdrop();
+        navigation.SelectedItem = navigation.MenuItems[0];
         owner.VM.Changed += OnChanged;
         owner.TaskbarEntryChanged += UpdateTaskbarEntry;
-        Closed += (_, _) => { owner.VM.Changed -= OnChanged; owner.TaskbarEntryChanged -= UpdateTaskbarEntry; };
+        owner.BackgroundModeChanged += SyncBackgroundMode;
+        Closed += (_, _) => { owner.VM.Changed -= OnChanged; owner.TaskbarEntryChanged -= UpdateTaskbarEntry; owner.BackgroundModeChanged -= SyncBackgroundMode; };
     }
     internal void SelectPage(string name)
     {
         navigation.SelectedItem = navigation.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(item => (string)item.Content == name) ?? navigation.MenuItems[0];
     }
     private void OnChanged() { if (navigation.SelectedItem == navigation.MenuItems[2]) Render(); }
+    private void ApplySettingsTheme()
+    {
+        navigation.RequestedTheme = owner.VM.State.Theme switch
+        {
+            "Light" => ElementTheme.Light,
+            "Dark" => ElementTheme.Dark,
+            _ => ElementTheme.Default
+        };
+    }
+    private void SyncBackgroundMode()
+    {
+        if (backgroundModeChoice is not null)
+            backgroundModeChoice.SelectedItem = MainWindow.BackgroundOptions.First(option => option.Mode == owner.VM.State.BackgroundMode).Label;
+        if (tintOpacityChoice is not null)
+            tintOpacityChoice.IsEnabled = owner.VM.State.HideWallpaper;
+    }
     private void Heading(string title, string description) { body.Children.Add(new TextBlock { Text = title, FontSize = 28, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold }); body.Children.Add(new TextBlock { Text = description, TextWrapping = TextWrapping.Wrap, Opacity = .65 }); }
     private static Button Button(string text, Action action) { var b = new Button { Content = text }; b.Click += (_, _) => action(); return b; }
     private void Render()
     {
-        body.Children.Clear(); body.RequestedTheme = owner.VM.State.Theme switch { "Light" => ElementTheme.Light, "Dark" => ElementTheme.Dark, _ => ElementTheme.Default };
+        backgroundModeChoice = null;
+        tintOpacityChoice = null;
+        body.Children.Clear();
         if (navigation.SelectedItem == navigation.MenuItems[0])
         {
             Heading("常规", "随时打开你的应用，保持桌面简洁。");
@@ -73,11 +98,39 @@ public sealed partial class SettingsWindow : Window
         {
             Heading("外观", "经典启动台布局，适应你的桌面。");
             var theme = new ComboBox { Header = "主题", ItemsSource = new[] { "跟随系统", "浅色", "深色" }, SelectedIndex = owner.VM.State.Theme == "Light" ? 1 : owner.VM.State.Theme == "Dark" ? 2 : 0, Width = 220 };
-            theme.SelectionChanged += (_, _) => { owner.VM.State.Theme = theme.SelectedIndex == 1 ? "Light" : theme.SelectedIndex == 2 ? "Dark" : "Default"; owner.VM.Save(); owner.ApplyAppearance(); navigation.RequestedTheme = owner.VM.State.Theme switch { "Light" => ElementTheme.Light, "Dark" => ElementTheme.Dark, _ => ElementTheme.Default }; body.RequestedTheme = navigation.RequestedTheme; };
+            theme.SelectionChanged += (_, _) =>
+            {
+                owner.VM.State.Theme = theme.SelectedIndex == 1 ? "Light" : theme.SelectedIndex == 2 ? "Dark" : "Default";
+                owner.VM.Save();
+                owner.ApplyAppearance();
+                ApplySettingsTheme();
+            };
             body.Children.Add(theme);
-            var wallpaperMode = new ComboBox { Header = "背景显示", ItemsSource = new[] { "模糊", "原图" }, SelectedIndex = owner.VM.State.BlurWallpaper ? 0 : 1, Width = 220 };
-            wallpaperMode.SelectionChanged += (_, _) => { if (wallpaperMode.SelectedIndex >= 0) owner.SetBlurWallpaper(wallpaperMode.SelectedIndex == 0); };
-            body.Children.Add(wallpaperMode);
+            var modeChoice = new ComboBox { Header = "背景显示", ItemsSource = MainWindow.BackgroundOptions.Select(option => option.Label).ToArray(), Width = 220 };
+            backgroundModeChoice = modeChoice;
+            SyncBackgroundMode();
+            modeChoice.SelectionChanged += (_, _) =>
+            {
+                if (ReferenceEquals(backgroundModeChoice, modeChoice) && modeChoice.SelectedIndex >= 0)
+                    owner.SetBackgroundMode(MainWindow.BackgroundOptions[modeChoice.SelectedIndex].Mode);
+            };
+            body.Children.Add(modeChoice);
+            int tintOpacity = owner.VM.State.TranslucentTintOpacity;
+            var tint = new Slider
+            {
+                Header = $"背景遮色不透明度（{tintOpacity}%）", Minimum = 0, Maximum = 100, StepFrequency = 1,
+                Value = tintOpacity, Width = 320, HorizontalAlignment = HorizontalAlignment.Left,
+                IsEnabled = owner.VM.State.HideWallpaper
+            };
+            AutomationProperties.SetName(tint, "背景遮色不透明度");
+            tintOpacityChoice = tint;
+            tint.ValueChanged += (_, args) =>
+            {
+                int percent = (int)Math.Round(args.NewValue);
+                tint.Header = $"背景遮色不透明度（{percent}%）";
+                owner.SetTranslucentTintOpacity(percent);
+            };
+            body.Children.Add(tint);
             var iconBackground = new ToggleSwitch { Header = "显示应用图标圆角背景", IsOn = owner.VM.State.ShowIconBackground };
             iconBackground.Toggled += (_, _) => { owner.VM.State.ShowIconBackground = iconBackground.IsOn; owner.VM.Save(); };
             body.Children.Add(iconBackground);
@@ -85,7 +138,7 @@ public sealed partial class SettingsWindow : Window
             size.ValueChanged += (_, _) => { owner.VM.State.IconSize = (int)size.Value; owner.VM.Save(); }; body.Children.Add(size);
             var nameSize = new Slider { Header = "应用和文件夹名称字体大小", Minimum = 10, Maximum = 24, StepFrequency = 1, Value = owner.VM.State.NameFontSize, Width = 320, HorizontalAlignment = HorizontalAlignment.Left };
             nameSize.ValueChanged += (_, _) => { owner.VM.State.NameFontSize = (int)nameSize.Value; owner.VM.Save(); }; body.Children.Add(nameSize);
-            body.Children.Add(new TextBlock { Text = "背景使用所在显示器的壁纸，可选择模糊或原图。文件夹展开时，后方整个主界面会模糊。动画、透明度与高对比度遵循 Windows 辅助功能设置。", TextWrapping = TextWrapping.Wrap, Opacity = .65 });
+            body.Children.Add(new TextBlock { Text = "半透明背景可透出启动器后方的桌面和窗口。系统关闭透明效果或使用高对比度时，背景显示为纯色。文件夹展开时，后方整个主界面会模糊。", TextWrapping = TextWrapping.Wrap, Opacity = .65 });
         }
         else if (navigation.SelectedItem == navigation.MenuItems[2])
         {

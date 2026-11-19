@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using NcerLauncher.Core;
 
 namespace NcerLauncher;
 
@@ -12,7 +13,7 @@ public sealed partial class MainWindow
     {
         var checks = new Dictionary<string, bool>();
         int originalIconSize = VM.State.IconSize, originalFontSize = VM.State.NameFontSize;
-        bool originalBlur = VM.State.BlurWallpaper;
+        var originalMode = VM.State.BackgroundMode;
         try
         {
             async Task SelectOption(int menuIndex, string label)
@@ -39,10 +40,18 @@ public sealed partial class MainWindow
             if (presenter is not null) await SaveUiSnapshotAsync("quick-settings", presenter);
             quickSettings.Hide();
             var stableTile = AppGrid.Children.FirstOrDefault();
+            await SelectOption(3, "半透明");
+            checks["QuickBackgroundSelectsTranslucencyWithoutRebuild"] = VM.State.BackgroundMode == BackgroundMode.Translucent
+                && ReferenceEquals(stableTile, AppGrid.Children.FirstOrDefault());
+            PopulateQuickSettings();
+            var backgroundMenu = quickSettings.Items.OfType<MenuFlyoutSubItem>().Single(item => item.Text == "背景显示");
+            var backgroundItems = backgroundMenu.Items.OfType<RadioMenuFlyoutItem>().ToArray();
+            checks["QuickBackgroundListsThreeModes"] = backgroundItems.Select(item => item.Text).SequenceEqual(["模糊", "原图", "半透明"]);
+            checks["QuickBackgroundShowsExactlyOneSelection"] = backgroundItems.Where(item => item.IsChecked).Select(item => item.Text).SequenceEqual(["半透明"]);
             await SelectOption(3, "原图");
-            checks["QuickWallpaperSelectsSharpWithoutRebuild"] = !VM.State.BlurWallpaper && ReferenceEquals(stableTile, AppGrid.Children.FirstOrDefault());
+            checks["QuickWallpaperSelectsSharpWithoutRebuild"] = VM.State.BackgroundMode == BackgroundMode.SharpWallpaper && ReferenceEquals(stableTile, AppGrid.Children.FirstOrDefault());
             await SelectOption(3, "模糊");
-            checks["QuickWallpaperSelectsBlur"] = VM.State.BlurWallpaper;
+            checks["QuickWallpaperSelectsBlur"] = VM.State.BackgroundMode == BackgroundMode.BlurredWallpaper;
             await SelectOption(1, "96 px");
             checks["QuickIconSizeAppliesImmediately"] = VM.State.IconSize == 96;
             await SelectOption(2, "24 px");
@@ -58,7 +67,7 @@ public sealed partial class MainWindow
             foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).ToArray())
                 if (popup.Child is MenuFlyoutPresenter) popup.IsOpen = false;
             quickSettings.Hide(); VM.State.IconSize = originalIconSize; VM.State.NameFontSize = originalFontSize; VM.Save();
-            SetBlurWallpaper(originalBlur);
+            SetBackgroundMode(originalMode);
         }
         await Task.Delay(100);
         checks["QuickSettingsLeavesNoOrphanPopup"] = !VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).Any(p => p.IsOpen && p.Child is MenuFlyoutPresenter);

@@ -58,7 +58,9 @@ public sealed partial class MainWindow
             dragPreview!.Insert(Math.Min(dragPreview.Order.Count - 1, columns * rows - 1), Pinned); RenderDragPreview();
             checks["PreviewDoesNotMutateState"] = snapshot == JsonSerializer.Serialize(VM.State);
             checks["PreviewReusesTiles"] = AppGrid.Children.Contains(sourceTile);
-            EndDrag(); await Task.Delay(220);
+            EndDrag();
+            var settleDeadline = clock.Elapsed + TimeSpan.FromSeconds(3);
+            while (settlingDrag && clock.Elapsed < settleDeadline) await Task.Delay(20);
             checks["CancelPreservesState"] = snapshot == JsonSerializer.Serialize(VM.State);
             checks["CancelRestoresSourceOpacity"] = sourceTile.Opacity == 1 && DragLayer.Children.Count == 0;
 
@@ -199,8 +201,19 @@ public sealed partial class MainWindow
             VM.SetHidden(member, true); VM.SetHidden(folder, true);
             checks["HiddenFolderHasNoRootEntry"] = !VM.VisibleOrder.Contains(folder);
             checks["HiddenItemsRemainInSearch"] = VM.Search.Search(VM.Name(member)).Any(a => a.Id == member);
-            var settingsValidation = new SettingsWindow(this);
-            foreach (var check in await settingsValidation.VerifyGuideAndHiddenAsync(folder, member)) checks[check.Key] = check.Value;
+            string themeBeforeSettings = VM.State.Theme;
+            VM.State.Theme = "Light";
+            try
+            {
+                ApplyAppearance();
+                var settingsValidation = new SettingsWindow(this);
+                foreach (var check in await settingsValidation.VerifyGuideAndHiddenAsync(folder, member)) checks[check.Key] = check.Value;
+            }
+            finally
+            {
+                VM.State.Theme = themeBeforeSettings;
+                ApplyAppearance();
+            }
             RestoreInteractionSnapshot(snapshot);
             VM.State.Guidance.Enabled = true; VM.State.Guidance.Shown.Clear(); VM.State.Guidance.Used.Clear(); VM.State.Guidance.LastShown = null;
             VM.Guidance.BeginOpen(); Activate(); await Task.Delay(200);
