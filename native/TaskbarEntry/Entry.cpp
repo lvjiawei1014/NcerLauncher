@@ -7,6 +7,7 @@
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.UI.Core.h>
+#include <winrt/Windows.UI.h>
 #include <winrt/Windows.UI.Xaml.h>
 #include <winrt/Windows.UI.Xaml.Hosting.h>
 #include <winrt/Windows.UI.Xaml.Controls.h>
@@ -134,6 +135,8 @@ struct EntryView : std::enable_shared_from_this<EntryView> {
         button.Name(L"NcerTaskbarEntry");
         button.Width(48);
         button.Padding({0, 0, 0, 0});
+        // The default template uses separate theme brushes for hover and press.
+        button.Background(xaml::Media::SolidColorBrush{winrt::Windows::UI::Colors::Transparent()});
         button.BorderThickness({0, 0, 0, 0});
         button.CornerRadius({4, 4, 4, 4});
         button.HorizontalAlignment(xaml::HorizontalAlignment::Left);
