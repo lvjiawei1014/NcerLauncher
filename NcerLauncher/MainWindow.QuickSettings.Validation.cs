@@ -16,10 +16,10 @@ public sealed partial class MainWindow
         var originalMode = VM.State.BackgroundMode;
         try
         {
-            async Task SelectOption(int menuIndex, string label)
+            async Task SelectOption(string menuName, string label)
             {
                 quickSettings.ShowAt(SettingsButton); await Task.Delay(200);
-                var sub = (MenuFlyoutSubItem)quickSettings.Items[menuIndex];
+                var sub = quickSettings.Items.OfType<MenuFlyoutSubItem>().Single(item => item.Text == menuName);
                 var subPeer = FrameworkElementAutomationPeer.CreatePeerForElement(sub);
                 ((IExpandCollapseProvider)subPeer.GetPattern(PatternInterface.ExpandCollapse)).Expand();
                 await Task.Delay(200);
@@ -35,12 +35,12 @@ public sealed partial class MainWindow
             }
             quickSettings.ShowAt(SettingsButton); await Task.Delay(200);
             checks["QuickSettingsHasCommonOptionsAndMore"] = quickSettings.Items.OfType<MenuFlyoutSubItem>().Select(i => i.Text)
-                .SequenceEqual(["排序方式", "图标大小", "名称字体大小", "背景显示"]) && quickSettings.Items.OfType<MenuFlyoutItem>().Any(i => i.Text == "更多设置…");
+                .SequenceEqual(["显示模式", "排序方式", "图标大小", "名称字体大小", "背景显示"]) && quickSettings.Items.OfType<MenuFlyoutItem>().Any(i => i.Text == "更多设置…");
             var presenter = VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).Select(p => p.Child).OfType<MenuFlyoutPresenter>().FirstOrDefault();
             if (presenter is not null) await SaveUiSnapshotAsync("quick-settings", presenter);
             quickSettings.Hide();
             var stableTile = AppGrid.Children.FirstOrDefault();
-            await SelectOption(3, "半透明");
+            await SelectOption("背景显示", "半透明");
             checks["QuickBackgroundSelectsTranslucencyWithoutRebuild"] = VM.State.BackgroundMode == BackgroundMode.Translucent
                 && ReferenceEquals(stableTile, AppGrid.Children.FirstOrDefault());
             PopulateQuickSettings();
@@ -48,17 +48,18 @@ public sealed partial class MainWindow
             var backgroundItems = backgroundMenu.Items.OfType<RadioMenuFlyoutItem>().ToArray();
             checks["QuickBackgroundListsThreeModes"] = backgroundItems.Select(item => item.Text).SequenceEqual(["模糊", "原图", "半透明"]);
             checks["QuickBackgroundShowsExactlyOneSelection"] = backgroundItems.Where(item => item.IsChecked).Select(item => item.Text).SequenceEqual(["半透明"]);
-            await SelectOption(3, "原图");
+            await SelectOption("背景显示", "原图");
             checks["QuickWallpaperSelectsSharpWithoutRebuild"] = VM.State.BackgroundMode == BackgroundMode.SharpWallpaper && ReferenceEquals(stableTile, AppGrid.Children.FirstOrDefault());
-            await SelectOption(3, "模糊");
+            await SelectOption("背景显示", "模糊");
             checks["QuickWallpaperSelectsBlur"] = VM.State.BackgroundMode == BackgroundMode.BlurredWallpaper;
-            await SelectOption(1, "96 px");
+            await SelectOption("图标大小", "96 px");
             checks["QuickIconSizeAppliesImmediately"] = VM.State.IconSize == 96;
-            await SelectOption(2, "24 px");
+            await SelectOption("名称字体大小", "24 px");
             checks["QuickNameSizeAppliesImmediately"] = VM.State.NameFontSize == 24 && tiles.Select(t => t.Content).OfType<StackPanel>()
                 .All(p => p.Children.OfType<TextBlock>().First().FontSize == 24);
             Root.UpdateLayout();
-            checks["LargeLabelsFitTheirTileRows"] = AppGrid.RowDefinitions.All(r => r.Height.Value >= VM.State.IconSize + NameHeight + 22);
+            // Grid lengths cross the XAML ABI and may round fractional DIPs.
+            checks["LargeLabelsFitTheirTileRows"] = AppGrid.RowDefinitions.All(r => r.Height.Value + 1 >= VM.State.IconSize + NameHeight + (WindowedMode ? 12 : 22));
             await SaveUiSnapshotAsync("large-icons-and-labels");
         }
         finally

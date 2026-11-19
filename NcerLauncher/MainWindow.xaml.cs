@@ -23,6 +23,7 @@ public sealed partial class MainWindow : Window
     public LauncherViewModel VM { get; } = new(InteractionDataDirectory, null, null);
     private readonly nint hwnd;
     private readonly ShellIntegration shell;
+    private readonly OutsideClickMonitor outsideClicks;
     private readonly UISettings ui = new();
     private readonly AccessibilitySettings accessibility = new();
     private readonly WindowTransition transition;
@@ -59,12 +60,21 @@ public sealed partial class MainWindow : Window
         transition = new(DispatcherQueue, ApplyTransitionFrame);
         Native.HideFromTaskbar(hwnd);
         AppWindow.Title = "NcerLauncher";
-        AppWindow.IsShownInSwitchers = InteractionDataDirectory is not null;
+        AppWindow.IsShownInSwitchers = false;
         var presenter = OverlappedPresenter.Create();
         presenter.SetBorderAndTitleBar(false, false); presenter.IsResizable = false;
         AppWindow.SetPresenter(presenter);
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
         shell = new(hwnd);
+        outsideClicks = new(hwnd, () => DispatcherQueue.TryEnqueue(() =>
+        {
+            if (!initializing && !hiding && !filePickerOpen && activeDialog is null &&
+                transition.State is LauncherVisibility.Visible or LauncherVisibility.Opening)
+            {
+                quickSettings.Hide();
+                HideLauncher();
+            }
+        }));
         shell.Toggle += () => { if (transition.State is LauncherVisibility.Visible or LauncherVisibility.Opening || initializing) HideLauncher(); else ShowLauncher(); };
         shell.Open += ShowLauncher; shell.Settings += OpenSettings;
         shell.Refresh += async () => await VM.RefreshAsync(); shell.Exit += ExitApp;
@@ -72,9 +82,10 @@ public sealed partial class MainWindow : Window
         ApplyHotkey();
         VM.Changed += () => { EndDrag(false); if (!animateReflow) FinishFolderForResize(); visualRevision++; if (loaded) Render(); };
         VM.PropertyChanged += (_, _) => { StatusText.Text = VM.Status; if (loaded) EmptyState.Visibility = tiles.Count == 0 && !VM.IsRefreshing ? Visibility.Visible : Visibility.Collapsed; };
-        Root.Loaded += async (_, _) => { loaded = true; ApplyAppearance(); CenterSearchContent(); Render(); rootReady.TrySetResult(); if (InteractionDataDirectory is null) await VM.RefreshAsync(); await RunReopenBenchmarkAsync(); await RunInteractionValidationAsync(); await RunTaskbarValidationAsync(); };
+        Root.Loaded += async (_, _) => { loaded = true; ApplyAppearance(); CenterSearchContent(); Render(); rootReady.TrySetResult(); if (InteractionDataDirectory is null) await VM.RefreshAsync(); await RunReopenBenchmarkAsync(); await RunInteractionValidationAsync(); await RunTaskbarValidationAsync(); await RunDisplayModeValidationAsync(); };
+        Root.ActualThemeChanged += (_, _) => ApplyWindowOutline();
         Root.AddHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler(Wheel), true);
-        Activated += (_, e) => { Native.SuppressFullscreenClassification(hwnd); AppWindow.IsShownInSwitchers = InteractionDataDirectory is not null; Native.HideFromTaskbar(hwnd); Native.RemoveLauncherFrame(hwnd); if (e.WindowActivationState == WindowActivationState.Deactivated && (dragId is not null || pressedTile is not null)) EndDrag(false); if (e.WindowActivationState == WindowActivationState.Deactivated && !initializing && !keepOpenForDiagnostics && !dialogOpen && dragId is null && !hiding) HideLauncher(); };
+        Activated += (_, e) => { Native.SuppressFullscreenClassification(hwnd); AppWindow.IsShownInSwitchers = false; Native.HideFromTaskbar(hwnd); ApplyLauncherFrame(); if (e.WindowActivationState == WindowActivationState.Deactivated && (dragId is not null || pressedTile is not null)) EndDrag(false); if (e.WindowActivationState == WindowActivationState.Deactivated && !initializing && !keepOpenForDiagnostics && !dialogOpen && dragId is null && !hiding) HideLauncher(); };
         AppWindow.Closing += (_, e) => { if (!exiting) { e.Cancel = true; HideLauncher(); } };
         ui.ColorValuesChanged += (_, _) => DispatcherQueue.TryEnqueue(ApplyAppearance);
         shell.AppearanceChanged += () => DispatcherQueue.TryEnqueue(() => { ApplyAppearance(); wallpaperChecked = DateTime.MinValue; if (Native.IsWindowVisible(hwnd)) RefreshWallpaper(true); });
@@ -94,6 +105,17 @@ public sealed partial class MainWindow : Window
         var monitor = primaryMonitor ? Native.MonitorFromPoint(default, 1) : Native.MonitorFromPoint(point, 2);
         var info = new Native.MONITORINFO { Size = (uint)System.Runtime.InteropServices.Marshal.SizeOf<Native.MONITORINFO>() };
         Native.GetMonitorInfo(monitor, ref info);
+        if (WindowedMode)
+        {
+            var work = info.Work;
+            double scale = Native.GetDpiForWindow(hwnd) / 96.0;
+            int width = Math.Min((int)(960 * scale), work.Right - work.Left - 32);
+            int height = Math.Min((int)(680 * scale), work.Bottom - work.Top - 32);
+            Native.SetWindowPos(hwnd, (nint)(-1), work.Left + (work.Right - work.Left - width) / 2,
+                work.Top + (work.Bottom - work.Top - height) / 2, width, height, 0x10);
+            ApplyLauncherFrame();
+            return;
+        }
         var r = info.Monitor;
         Native.SetWindowPos(hwnd, (nint)(-1), r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top, 0x10);
     }
@@ -103,7 +125,7 @@ public sealed partial class MainWindow : Window
         if (initializing) { await rootReady.Task; return; }
         initializing = true;
         opacityAvailable = Native.SetWindowOpacity(hwnd, 0);
-        Native.HideFromTaskbar(hwnd); AppWindow.IsShownInSwitchers = InteractionDataDirectory is not null;
+        Native.HideFromTaskbar(hwnd); AppWindow.IsShownInSwitchers = false;
         Activate();
         await rootReady.Task;
         Native.ShowWindow(hwnd, 0);
@@ -121,18 +143,21 @@ public sealed partial class MainWindow : Window
         int generation = ++visibilityGeneration;
         await EnsureRootReadyAsync();
         if (generation != visibilityGeneration || exiting) return;
+        openedAt = unchecked((uint)Environment.TickCount);
         hiding = false; page = 0; selection = 0;
         BeginGuidanceOpen();
         int revisionBeforeOrdering = visualRevision;
         if (VM.BeginOrderingSession() && visualRevision == revisionBeforeOrdering) ++visualRevision;
         SearchBox.Text = ""; ResetFolder(); PositionWindow(); ApplyAppearance();
         Native.SuppressFullscreenClassification(hwnd);
-        if (AppWindow.Presenter.Kind != AppWindowPresenterKind.FullScreen) AppWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
-        AppWindow.IsShownInSwitchers = InteractionDataDirectory is not null; Native.HideFromTaskbar(hwnd);
+        ApplyDisplayMode();
+        PositionWindow();
+        AppWindow.IsShownInSwitchers = false; Native.HideFromTaskbar(hwnd);
         Render(); ApplyTransitionFrame(transition.Progress);
         Native.ShowWindow(hwnd, 5); Activate(); Native.SetForegroundWindow(hwnd);
-        AppWindow.IsShownInSwitchers = InteractionDataDirectory is not null; Native.HideFromTaskbar(hwnd);
-        Native.RemoveLauncherFrame(hwnd);
+        AppWindow.IsShownInSwitchers = false; Native.HideFromTaskbar(hwnd);
+        ApplyLauncherFrame();
+        outsideClicks.Start();
         SearchBox.Focus(FocusState.Programmatic);
         _ = transition.MoveTo(true, AnimateLauncherTransition);
         RefreshWallpaper();
@@ -140,6 +165,8 @@ public sealed partial class MainWindow : Window
     public async void HideLauncher()
     {
         if (hiding || (!initializing && transition.State == LauncherVisibility.Hidden)) return;
+        lastVisibleInterval = (openedAt, unchecked((uint)Environment.TickCount));
+        outsideClicks.Dispose();
         CloseGuidance();
         EndDrag(false);
         hiding = true; int generation = ++visibilityGeneration;
@@ -151,15 +178,17 @@ public sealed partial class MainWindow : Window
     }
     public void ExitApp()
     {
+        outsideClicks.Dispose();
         activationServer?.Dispose(); taskbarEntry?.Dispose();
         exiting = true; ++visibilityGeneration; transition.Stop(); refreshTimer.Stop(); EndDrag(false); ResetFolder(); VM.Save(); VM.Usage.FlushAsync().GetAwaiter().GetResult(); shell.Dispose();
         DisposeFolderBackdrop(); wallpaperBlend?.Dispose(); SystemBackdrop = null; settings?.Close(); Close(); Application.Current.Exit();
     }
     public void ApplyAppearance()
     {
-        Native.RemoveLauncherFrame(hwnd);
+        ApplyLauncherFrame();
         Root.RequestedTheme = VM.State.Theme switch { "Light" => ElementTheme.Light, "Dark" => ElementTheme.Dark, _ => ElementTheme.Default };
         bool light = Root.ActualTheme == ElementTheme.Light;
+        ApplyWindowOutline();
         bool opaque = accessibility.HighContrast || !ui.AdvancedEffectsEnabled;
         ApplyBackgroundAppearance(light, opaque);
         StatusText.Foreground = new SolidColorBrush(light ? Colors.Black : Colors.White);
@@ -206,14 +235,15 @@ public sealed partial class MainWindow : Window
     private void Render()
     {
         if (!loaded) return;
-        double tileHeight = Math.Max(140, VM.State.IconSize + NameHeight + 22);
-        rows = Math.Clamp((int)((Root.ActualHeight - 210) / tileHeight), 1, 5);
+        double tileHeight = MinimumTileHeight;
+        columns = Math.Clamp((int)((Root.ActualWidth - (WindowedMode ? 32 : 64)) / (WindowedMode ? 120 : 150)), 1, 7);
+        rows = Math.Clamp((int)((Root.ActualHeight - LayoutChromeHeight) / tileHeight), 1, 5);
         var key = (visualRevision, page, SearchBox.Text, columns, rows, Root.ActualWidth, Root.ActualHeight);
         if (renderKey == key) return;
         renderKey = key;
         renderRebuildCount++;
         AppGrid.ContextFlyout = BuildDirectoryMenu(null);
-        AppGrid.Width = Math.Min(1200, Math.Max(400, Root.ActualWidth - 96));
+        AppGrid.Width = Math.Min(1200, Math.Max(1, Root.ActualWidth - (WindowedMode ? 40 : 96)));
         AppGrid.HorizontalAlignment = HorizontalAlignment.Center;
         var all = Searching ? VM.Search.SearchWithPaths(SearchBox.Text).Select(a => a.App.Id).ToList() : VM.VisibleOrder.ToList();
         int capacity = columns * rows;
@@ -223,7 +253,7 @@ public sealed partial class MainWindow : Window
         AppGrid.RowDefinitions.Clear(); AppGrid.ColumnDefinitions.Clear();
         for (int i = 0; i < columns; i++) AppGrid.ColumnDefinitions.Add(new ColumnDefinition());
         int displayRows = Searching ? Math.Max(1, (displayed.Count + columns - 1) / columns) : rows;
-        for (int i = 0; i < displayRows; i++) AppGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(Math.Max(tileHeight, Math.Min((Root.ActualHeight - 210) / rows, 200))) });
+        for (int i = 0; i < displayRows; i++) AppGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(MainRowHeight) });
         ReconcileTiles(AppGrid, displayed, columns, false, animateReflow);
         tiles = AppGrid.Children.OfType<Button>().OrderBy(Grid.GetRow).ThenBy(Grid.GetColumn).ToList();
         AppScroll.VerticalScrollBarVisibility = Searching ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
@@ -241,16 +271,16 @@ public sealed partial class MainWindow : Window
     }
     private Button CreateTile(string id, bool inFolder)
     {
-        var panel = new StackPanel { Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var panel = new StackPanel { Spacing = WindowedMode ? 4 : 8, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         int size = VM.State.IconSize;
         var iconHost = new Grid { Width = size, Height = size };
         iconHost.Children.Add(CreateIcon(id, size));
         if (VM.State.Pins.ContainsKey(id)) iconHost.Children.Add(new FontIcon { Glyph = "\uE718", FontSize = 12, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false });
         panel.Children.Add(iconHost);
-        var text = new TextBlock { Text = VM.Name(id), FontSize = VM.State.NameFontSize, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis, Width = 120, Height = NameHeight };
+        var text = new TextBlock { Text = VM.Name(id), FontSize = VM.State.NameFontSize, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis, Width = WindowedMode ? 100 : 120, Height = NameHeight };
         panel.Children.Add(text);
         if (Searching) { var name = VM.FolderName(id); var path = new TextBlock { Text = name, FontSize = 11, Opacity = .6, TextAlignment = TextAlignment.Center, MaxWidth = 120, Height = 16, TextTrimming = TextTrimming.CharacterEllipsis }; ToolTipService.SetToolTip(path, name); panel.Children.Add(path); }
-        var button = new Button { Content = panel, Tag = id, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Width = 140, Padding = new Thickness(7), Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(14) };
+        var button = new Button { Content = panel, Tag = id, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Width = WindowedMode ? 116 : 140, Padding = new Thickness(WindowedMode ? 4 : 7), Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(14) };
         string accessibleName = VM.Name(id) + (VM.State.Pins.ContainsKey(id) ? "（已置顶）" : "");
         ToolTipService.SetToolTip(button, accessibleName); AutomationProperties.SetName(button, accessibleName);
         button.Click += (_, _) => { if (Environment.TickCount64 >= suppressClickUntil) ActivateTile(id); };

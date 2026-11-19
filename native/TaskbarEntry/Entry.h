@@ -3,7 +3,7 @@
 #include <string>
 #include <vector>
 
-inline constexpr CLSID TaskbarEntryClsid = {0xc68ab73e, 0xcf08, 0x4d44, {0xa3, 0x65, 0x73, 0x82, 0xf7, 0x86, 0x45, 0x19}};
+inline constexpr CLSID TaskbarEntryClsid = {0xc68ab73f, 0xcf08, 0x4d44, {0xa3, 0x65, 0x73, 0x82, 0xf7, 0x86, 0x45, 0x19}};
 inline std::wstring EventName(DWORD host, wchar_t const* suffix) {
     return L"Local\\NcerLauncher.Taskbar.1." + std::to_wstring(host) + L"." + suffix;
 }

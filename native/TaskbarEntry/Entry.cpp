@@ -35,14 +35,22 @@ namespace foundation = winrt::Windows::Foundation;
 
 struct Session {
     DWORD hostId{};
-    HANDLE stop{}, ready{}, fault{}, removed{}, open{}, settings{}, disable{}, hostProcess{};
+    HANDLE stop{}, ready{}, fault{}, removed{}, open{}, settings{}, disable{}, toggle{}, hostProcess{};
+    LONG64* pressed{};
     std::wstring icon;
     std::wstring validationDirectory;
     std::atomic_bool stopping{false};
     std::atomic_int views{0};
-    ~Session() { for (auto handle : {stop, ready, fault, removed, open, settings, disable, hostProcess}) if (handle) CloseHandle(handle); }
+    ~Session() { if (pressed) UnmapViewOfFile(pressed); for (auto handle : {stop, ready, fault, removed, open, settings, disable, toggle, hostProcess}) if (handle) CloseHandle(handle); }
     bool Stopping() const { return stopping || WaitForSingleObject(stop, 0) == WAIT_OBJECT_0 || WaitForSingleObject(hostProcess, 0) == WAIT_OBJECT_0; }
     void Fail() { stopping = true; SetEvent(fault); }
+    void ReportFailure(char const* stage, HRESULT code) const noexcept {
+        if (validationDirectory.empty()) return;
+        try {
+            std::ofstream report(std::filesystem::path(validationDirectory) / L"native-error.txt", std::ios::app);
+            report << stage << ": HRESULT=0x" << std::hex << static_cast<unsigned long>(code) << '\n';
+        } catch (...) {}
+    }
 };
 
 // All XAML references are created, used and released on the taskbar UI thread.
@@ -151,7 +159,17 @@ struct EntryView : std::enable_shared_from_this<EntryView> {
         controls::ToolTipService::SetToolTip(button, winrt::box_value(L"打开 NcerLauncher"));
         xaml::Automation::AutomationProperties::SetName(button, L"打开 NcerLauncher");
         xaml::Automation::AutomationProperties::SetAutomationId(button, L"NcerTaskbarEntry");
-        click = button.Click([state = session](auto&&, auto&&) { if (!state->Stopping()) { AllowSetForegroundWindow(state->hostId); SetEvent(state->open); } });
+        // Use the projected Click event directly. Press mode keeps the activation
+        // timestamp on the same input message as the launcher's outside-click hook.
+        button.ClickMode(controls::ClickMode::Press);
+        click = button.Click([state = session](auto&&, auto&&) {
+            if (state->Stopping()) return;
+            AllowSetForegroundWindow(state->hostId);
+            LONG64 pressed = GetKeyState(VK_LBUTTON) < 0
+                ? static_cast<LONG64>(static_cast<DWORD>(GetMessageTime())) + 1 : -1;
+            InterlockedExchange64(state->pressed, pressed);
+            SetEvent(state->toggle);
+        });
         rightTap = button.RightTapped([state = session](auto&& sender, xaml::Input::RightTappedRoutedEventArgs const& args) {
             try {
                 controls::MenuFlyout menu;
@@ -188,6 +206,7 @@ struct EntryView : std::enable_shared_from_this<EntryView> {
             if (!IsPrimaryBottomTaskbar(taskbar) || !target.IsLoaded()) { if (button) Restore(); return; }
             if (!button) Insert(target);
         } catch (...) {
+            session->ReportFailure("TaskbarView", winrt::to_hresult());
             session->Fail();
             try { Restore(); } catch (...) { }
         }
@@ -242,7 +261,7 @@ struct Watcher : winrt::implements<Watcher, IVisualTreeServiceCallback2> {
                     catch (...) { view->session->Fail(); if (--view->session->views == 0) SetEvent(view->session->removed); }
                 });
             } catch (...) { --session->views; throw; }
-        } catch (...) { session->Fail(); }
+        } catch (...) { session->ReportFailure("VisualTreeCallback", winrt::to_hresult()); session->Fail(); }
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE OnElementStateChanged(InstanceHandle, VisualElementState, LPCWSTR) noexcept override { return S_OK; }
@@ -251,6 +270,7 @@ struct Watcher : winrt::implements<Watcher, IVisualTreeServiceCallback2> {
 struct Tap : winrt::implements<Tap, IObjectWithSite> {
     winrt::com_ptr<IUnknown> site;
     HRESULT STDMETHODCALLTYPE SetSite(IUnknown* value) noexcept override {
+        std::shared_ptr<Session> session;
         try {
             site.copy_from(value);
             if (!value) return S_OK;
@@ -259,7 +279,7 @@ struct Tap : winrt::implements<Tap, IObjectWithSite> {
             winrt::check_hresult(diagnostics->GetInitializationData(&data));
             auto config = Split(data ? data : L""); SysFreeString(data);
             if (config.size() != 3) return E_INVALIDARG;
-            auto session = std::make_shared<Session>();
+            session = std::make_shared<Session>();
             session->hostId = std::stoul(config[0]); session->icon = config[1];
             session->validationDirectory = config[2];
             auto event = [&](wchar_t const* name, DWORD access) {
@@ -272,6 +292,12 @@ struct Tap : winrt::implements<Tap, IObjectWithSite> {
             session->removed = event(L"removed", EVENT_MODIFY_STATE);
             session->fault = event(L"fault", EVENT_MODIFY_STATE);
             session->open = event(L"open", EVENT_MODIFY_STATE);
+            session->toggle = event(L"toggle", EVENT_MODIFY_STATE);
+            HANDLE timestamp = OpenFileMappingW(FILE_MAP_WRITE, FALSE, EventName(session->hostId, L"timestamp").c_str());
+            if (!timestamp) winrt::throw_last_error();
+            session->pressed = static_cast<LONG64*>(MapViewOfFile(timestamp, FILE_MAP_WRITE, 0, 0, sizeof(LONG64)));
+            CloseHandle(timestamp);
+            if (!session->pressed) throw winrt::hresult_error(E_FAIL);
             session->settings = event(L"settings", EVENT_MODIFY_STATE);
             session->disable = event(L"disable", EVENT_MODIFY_STATE);
             session->hostProcess = OpenProcess(SYNCHRONIZE, FALSE, session->hostId);
@@ -282,7 +308,7 @@ struct Tap : winrt::implements<Tap, IObjectWithSite> {
                     winrt::init_apartment(winrt::apartment_type::multi_threaded);
                     {
                         auto watcher = winrt::make_self<Watcher>(); watcher->diagnostics = diagnostics; watcher->session = session;
-                        if (FAILED(service->AdviseVisualTreeChange(watcher.get()))) { session->Fail(); return; }
+                        winrt::check_hresult(service->AdviseVisualTreeChange(watcher.get()));
                         HANDLE stopHandles[]{session->stop, session->hostProcess};
                         WaitForMultipleObjects(2, stopHandles, FALSE, INFINITE);
                         session->stopping = true;
@@ -290,10 +316,14 @@ struct Tap : winrt::implements<Tap, IObjectWithSite> {
                         if (session->views == 0) SetEvent(session->removed);
                     }
                     winrt::uninit_apartment();
-                } catch (...) { session->Fail(); }
+                } catch (...) { session->ReportFailure("VisualTreeSubscription", winrt::to_hresult()); session->Fail(); }
             }).detach();
             return S_OK;
-        } catch (...) { return winrt::to_hresult(); }
+        } catch (...) {
+            auto code = winrt::to_hresult();
+            if (session) session->ReportFailure("SetSite", code);
+            return code;
+        }
     }
     HRESULT STDMETHODCALLTYPE GetSite(REFIID iid, void** result) noexcept override {
         if (!result) return E_POINTER;

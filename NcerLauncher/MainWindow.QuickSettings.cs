@@ -19,6 +19,14 @@ public sealed partial class MainWindow
     private void PopulateQuickSettings()
     {
         quickSettings.Items.Clear();
+        var display = new MenuFlyoutSubItem { Text = "显示模式" };
+        foreach (bool windowed in new[] { false, true })
+        {
+            var item = new RadioMenuFlyoutItem { Text = windowed ? "窗口" : "全屏", GroupName = "QuickDisplay", IsChecked = VM.State.WindowedMode == windowed };
+            item.Click += (_, _) => { quickSettings.Hide(); SetWindowedMode(windowed); };
+            display.Items.Add(item);
+        }
+        quickSettings.Items.Add(display);
         var sorting = new MenuFlyoutSubItem { Text = "排序方式" };
         foreach (bool smart in new[] { true, false })
         {

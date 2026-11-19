@@ -41,10 +41,14 @@ string temp = Path.Combine(Path.GetTempPath(), "NcerLauncher-tests-" + Guid.NewG
 try
 {
     Check(!state.ShowIconBackground, "Icon background defaults off");
+    Check(state.WindowedMode, "New profiles default to window mode");
+    state.WindowedMode = true;
     state.HotkeyModifiers = 1; state.HotkeyKey = 32;
     var store = new StateStore(temp);
     Check(store.Load().BackgroundMode == BackgroundMode.Translucent, "New profiles default to translucency");
-    store.Save(state); state.IconSize = 88; state.ShowIconBackground = true; store.Save(state);
+    store.Save(state);
+    Check(store.Load().WindowedMode, "Window mode survives restart");
+    state.IconSize = 88; state.ShowIconBackground = true; store.Save(state);
     Check(store.Load().ShowIconBackground, "Icon background preference survives reload");
     Check(store.Load().HotkeyModifiers == 1 && store.Load().HotkeyKey == 32, "Alt Space shortcut survives reload");
     Check(new AppEntry("test", "Icon", "test") { IconLocation = "first.ico,0" } is { } original && original.IconKey != (original with { IconLocation = "second.ico,0" }).IconKey, "Icon resource changes invalidate cached images");
@@ -54,6 +58,9 @@ try
     store.Save(store.Load()); Check(store.Load().IconSize == 72, "Recovery save remains valid");
     string settingsFile = Path.Combine(temp, "settings.json");
     File.WriteAllText(settingsFile, """{"Version":3}""");
+    Check(store.Load().WindowedMode, "Configurations without a display preference default to window mode");
+    File.WriteAllText(settingsFile, """{"Version":3,"WindowedMode":false}""");
+    Check(!store.Load().WindowedMode, "Explicit fullscreen preference is preserved");
     Check(store.Load().BackgroundMode == BackgroundMode.Translucent, "Configurations without a background preference default to translucency");
     Check(store.Load().TranslucentTintOpacity == 75, "Legacy configurations default to 75 percent translucent tint opacity");
     File.WriteAllText(settingsFile, """{"Version":3,"BlurWallpaper":true}""");

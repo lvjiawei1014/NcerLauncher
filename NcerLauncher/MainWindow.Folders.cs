@@ -49,7 +49,7 @@ public sealed partial class MainWindow
         }
     }
     private double NameHeight => Math.Max(40, VM.State.NameFontSize * 2.8);
-    private double FolderRowHeight => Math.Max(140, VM.State.IconSize + NameHeight + 22);
+    private double FolderRowHeight => MinimumTileHeight;
     private void SizeFolderPanel()
     {
         if (Root.ActualWidth <= 0 || Root.ActualHeight <= 0) return;

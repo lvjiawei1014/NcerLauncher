@@ -47,7 +47,7 @@ public sealed partial class MainWindow
     private static bool Inside(Rect rect, Point p) => p.X >= rect.Left && p.X <= rect.Right && p.Y >= rect.Top && p.Y <= rect.Bottom;
     private static double Distance(Point a, Point b) => Math.Sqrt(Math.Pow(a.X - b.X, 2) + Math.Pow(a.Y - b.Y, 2));
     private bool Pinned(string id) => VM.State.Pins.ContainsKey(id);
-    private string TileSignature(string id) => $"{VM.Name(id)}|{VM.State.IconSize}|{VM.State.NameFontSize}|{VM.State.ShowIconBackground}|{Pinned(id)}|{Searching}|{Root.ActualTheme}|{VM.Find(id)?.IconKey}|{VM.Layout.Parent(id)}|{string.Join(',', VM.Folder(id) is null ? [] : VM.OrderedChildren(id).Take(9))}";
+    private string TileSignature(string id) => $"{WindowedMode}|{VM.Name(id)}|{VM.State.IconSize}|{VM.State.NameFontSize}|{VM.State.ShowIconBackground}|{Pinned(id)}|{Searching}|{Root.ActualTheme}|{VM.Find(id)?.IconKey}|{VM.Layout.Parent(id)}|{string.Join(',', VM.Folder(id) is null ? [] : VM.OrderedChildren(id).Take(9))}";
 
     // FLIP only the affected tiles. Composition samples an interrupted animation's
     // current value before adding the layout delta; no reset to an old endpoint.
@@ -79,7 +79,7 @@ public sealed partial class MainWindow
             else if (!animate) ResetTileMotion(tile);
         }
     }
-    private double MainRowHeight => Math.Max(Math.Max(140, VM.State.IconSize + NameHeight + 22), Math.Min((Root.ActualHeight - 210) / Math.Max(1, rows), 200));
+    private double MainRowHeight => Math.Max(MinimumTileHeight, Math.Min((Root.ActualHeight - LayoutChromeHeight) / Math.Max(1, rows), WindowedMode ? MinimumTileHeight : 200));
     private void ResetTileMotion(UIElement tile)
     {
         ElementCompositionPreview.SetIsTranslationEnabled(tile, true);

@@ -16,6 +16,27 @@ public sealed partial class MainWindow
             await Task.Delay(1500);
             HideLauncher();
             await Task.Delay(300);
+            bool originalMode = WindowedMode;
+            foreach (bool windowed in new[] { false, true })
+            {
+                SetWindowedMode(windowed);
+                string mode = windowed ? "Windowed" : "Fullscreen";
+                HandleActivation(ActivationRequest.ToggleTaskbar);
+                await transition.Completion;
+                checks[mode + "ToggleOpens"] = transition.State == LauncherVisibility.Visible;
+
+                uint mouseDown = unchecked((uint)Environment.TickCount);
+                HideLauncher(); // Simulate outside-click dismissal before the button releases.
+                await transition.Completion;
+                HandleActivation(ActivationRequest.ToggleTaskbar, mouseDown);
+                checks[mode + "DismissedClickDoesNotReopen"] = transition.State == LauncherVisibility.Hidden;
+
+                HandleActivation(ActivationRequest.ToggleTaskbar);
+                HandleActivation(ActivationRequest.ToggleTaskbar);
+                await transition.Completion;
+                checks[mode + "SecondToggleCloses"] = transition.State == LauncherVisibility.Hidden;
+            }
+            SetWindowedMode(originalMode);
             await taskbarEntry!.SetEnabledAsync(true);
             await File.AppendAllTextAsync(Path.Combine(directory, "taskbar-progress.txt"), "\n" + TaskbarEntryStatus);
             for (int i = 0; i < 80 && !File.Exists(Path.Combine(directory, "native-enabled.json")) && !TaskbarEntryStatus.StartsWith("故障") && !TaskbarEntryStatus.StartsWith("不兼容"); ++i) await Task.Delay(250);

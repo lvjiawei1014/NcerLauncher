@@ -1,4 +1,4 @@
-param([string]$OutputDirectory = (Join-Path $PSScriptRoot '../artifacts/interaction-review/automated'))
+param([string]$OutputDirectory = (Join-Path $PSScriptRoot '../artifacts/interaction-review/automated'), [switch]$Windowed)
 $ErrorActionPreference = 'Stop'
 $profileDirectory = [IO.Path]::GetFullPath($OutputDirectory)
 if ($profileDirectory.TrimEnd('\') -eq (Join-Path $env:LOCALAPPDATA 'NcerLauncher').TrimEnd('\')) { throw 'Use an isolated test directory.' }
@@ -16,6 +16,7 @@ $testApps = @(0..79 | ForEach-Object {
 $placements = @{}
 0..79 | ForEach-Object { $placements["test:$_"] = $(if ($_ -lt 14) { 'folder:motion' } else { $null }) }
 $state = @{
+    WindowedMode = [bool]$Windowed
     Version = 3; SourceLayoutInitialized = $true; SmartSortDefault = $true; ExpireUnusedPins = $false
     ManualApps = $testApps; Order = @('folder:motion') + @($testApps[14..79] | ForEach-Object { $_.Id })
     Folders = @(@{ Id = 'folder:motion'; Name = '动画测试'; Children = @($testApps[0..13] | ForEach-Object { $_.Id }) })

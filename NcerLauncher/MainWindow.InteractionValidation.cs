@@ -127,7 +127,13 @@ public sealed partial class MainWindow
             childBounds = ElementBounds(TileIcon(child));
             pressedTile = child; pressPoint = pointerPoint = new(childBounds.X + childBounds.Width / 2, childBounds.Y + childBounds.Height / 2);
             StartDrag();
-            var rootTarget = ElementBounds(TileIcon(AppGrid.Children.OfType<Button>().First(b => (string)b.Tag == source)));
+            // In the compact window the centered folder covers more root tiles.
+            // Extract onto a visible application outside the folder panel.
+            var panelBounds = ElementBounds(FolderPanel);
+            var rootTarget = AppGrid.Children.OfType<Button>()
+                .Where(b => VM.Folder((string)b.Tag) is null)
+                .Select(b => ElementBounds(TileIcon(b)))
+                .First(bounds => !Inside(panelBounds, new(bounds.X + bounds.Width * .9, bounds.Y + bounds.Height / 2)));
             pointerPoint = new(rootTarget.X + rootTarget.Width * .9, rootTarget.Y + rootTarget.Height / 2);
             outsideSince = Environment.TickCount64 - 400; UpdateDrag(); UpdateDrag(true); CompleteDragDrop();
             checks["DropDoesNotInterruptFolderClosing"] = folderPhase == FolderPhase.Closing && folderMotion is not null;

@@ -26,9 +26,6 @@ internal static class Native
     internal static void HideFromTaskbar(nint hwnd)
     {
         long style = GetWindowLongPtr(hwnd, -20).ToInt64();
-        // Explicit isolated UI tests need a discoverable window for accessibility tools.
-        if (Environment.GetCommandLineArgs().Any(a => a.StartsWith("--interaction-data=")))
-        { SetWindowLongPtr(hwnd, -20, (nint)((style & ~0x80L) | 0x40000L)); return; }
         SetWindowLongPtr(hwnd, -20, (nint)((style | 0x80L) & ~0x40000L));
     }
     internal static bool SetWindowOpacity(nint hwnd, double opacity)
@@ -55,7 +52,7 @@ internal static class Native
     [DllImport("gdi32.dll")] private static extern int DeleteObject(nint handle);
     [DllImport("gdi32.dll")] private static extern nint GetStockObject(int index);
     [DllImport("user32.dll")] private static extern int FillRect(nint dc, in RECT rect, nint brush);
-    [DllImport("user32.dll")] private static extern int GetClientRect(nint hwnd, out RECT rect);
+    [DllImport("user32.dll")] internal static extern int GetClientRect(nint hwnd, out RECT rect);
     [DllImport("user32.dll")] private static extern nint GetDC(nint hwnd);
     [DllImport("user32.dll")] private static extern int ReleaseDC(nint hwnd, nint dc);
 
@@ -82,13 +79,36 @@ internal static class Native
         try { ClearClientAlpha(hwnd, dc); }
         finally { ReleaseDC(hwnd, dc); }
     }
-    internal static bool RemoveLauncherFrame(nint hwnd)
+    internal static bool RemoveLauncherFrame(nint hwnd, bool rounded = false)
     {
+        // The presenter can leave WS_BORDER/non-client pixels behind on a
+        // transparent window. Remove those before applying our single clip.
+        long style = GetWindowLongPtr(hwnd, -16).ToInt64();
+        long cleanStyle = style & ~0x00c40000L; // WS_CAPTION | WS_THICKFRAME
+        long extended = GetWindowLongPtr(hwnd, -20).ToInt64();
+        long cleanExtended = extended & ~0x00020301L; // edge/modal-frame styles
+        if (style != cleanStyle || extended != cleanExtended)
+        {
+            SetWindowLongPtr(hwnd, -16, (nint)cleanStyle);
+            SetWindowLongPtr(hwnd, -20, (nint)cleanExtended);
+            SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x37); // FRAMECHANGED, no move/size/activation/z-order
+        }
         uint border = DwmColorNone, corners = DwmDoNotRound;
+        if (rounded)
+        {
+            GetWindowRect(hwnd, out var rect);
+            int radius = (int)(12 * GetDpiForWindow(hwnd) / 96.0);
+            nint region = CreateRoundRectRgn(0, 0, rect.Right - rect.Left, rect.Bottom - rect.Top, radius * 2, radius * 2);
+            if (SetWindowRgn(hwnd, region, true) == 0) DeleteObject(region);
+        }
+        else SetWindowRgn(hwnd, 0, true);
         int borderResult = DwmSetWindowAttribute(hwnd, DwmBorderColor, in border, sizeof(uint));
         int cornerResult = DwmSetWindowAttribute(hwnd, DwmCornerPreference, in corners, sizeof(uint));
         return borderResult == 0 && cornerResult == 0;
     }
+    [DllImport("user32.dll")] internal static extern bool GetWindowRect(nint hwnd, out RECT rect);
+    [DllImport("gdi32.dll")] private static extern nint CreateRoundRectRgn(int left, int top, int right, int bottom, int width, int height);
+    [DllImport("user32.dll")] private static extern int SetWindowRgn(nint hwnd, nint region, bool redraw);
     [StructLayout(LayoutKind.Sequential)] internal struct POINT { public int X, Y; }
     [StructLayout(LayoutKind.Sequential)] internal struct STYLESTRUCT { public uint OldStyle, NewStyle; }
     [StructLayout(LayoutKind.Sequential)] internal struct RECT { public int Left, Top, Right, Bottom; }
@@ -161,13 +181,21 @@ public sealed class ShellIntegration : IDisposable
     }
     private nint WindowProc(nint h, uint msg, nint w, nint l, nuint id, nuint data)
     {
+        if (msg == 0x83 && w != 0) return 0; // WM_NCCALCSIZE: client fills the entire borderless window
+        if (msg == 0x85) return 0; // WM_NCPAINT: no legacy border
+        if (msg == 0x86) return 1; // WM_NCACTIVATE: prevent inactive non-client painting
         if (perPixelTransparency && msg == 0x14 && Native.ClearClientAlpha(h, w)) return 1; // WM_ERASEBKGND
         if (perPixelTransparency && msg == 0x031e) Native.SetPerPixelTransparency(h, true); // WM_DWMCOMPOSITIONCHANGED
-        if (msg == 0x7c && w == -20 && !Environment.GetCommandLineArgs().Any(a => a.StartsWith("--interaction-data="))) // WM_STYLECHANGING / GWL_EXSTYLE
+        if (msg == 0x7c && (w == -16 || w == -20)) // WM_STYLECHANGING
         {
             var result = Native.DefSubclassProc(h, msg, w, l);
             var styles = Marshal.PtrToStructure<Native.STYLESTRUCT>(l);
-            styles.NewStyle = (styles.NewStyle | 0x80u) & ~0x40000u;
+            if (w == -16) styles.NewStyle &= ~0x00c40000u;
+            else
+            {
+                styles.NewStyle &= ~0x00020301u;
+                styles.NewStyle = (styles.NewStyle | 0x80u) & ~0x40000u;
+            }
             Marshal.StructureToPtr(styles, l, false);
             return result;
         }

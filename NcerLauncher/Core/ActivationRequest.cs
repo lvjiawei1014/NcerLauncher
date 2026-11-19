@@ -1,6 +1,6 @@
 namespace NcerLauncher.Core;
 
-public enum ActivationRequest : byte { Open = (byte)'O', OpenPrimary = (byte)'P', Settings = (byte)'S', DisableTaskbar = (byte)'D' }
+public enum ActivationRequest : byte { Open = (byte)'O', OpenPrimary = (byte)'P', ToggleTaskbar = (byte)'T', Settings = (byte)'S', DisableTaskbar = (byte)'D' }
 
 public static class ActivationRequests
 {
@@ -10,5 +10,5 @@ public static class ActivationRequests
         if (args.Contains("--settings")) return ActivationRequest.Settings;
         return args.Contains("--monitor=primary") ? ActivationRequest.OpenPrimary : ActivationRequest.Open;
     }
-    public static bool IsValid(byte value) => value is (byte)'O' or (byte)'P' or (byte)'S' or (byte)'D';
+    public static bool IsValid(byte value) => value is (byte)'O' or (byte)'P' or (byte)'S' or (byte)'D' or (byte)'T';
 }

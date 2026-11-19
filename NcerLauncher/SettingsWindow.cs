@@ -106,6 +106,9 @@ public sealed partial class SettingsWindow : Window
                 ApplySettingsTheme();
             };
             body.Children.Add(theme);
+            var displayMode = new ComboBox { Header = "显示模式", ItemsSource = new[] { "全屏", "窗口" }, SelectedIndex = owner.VM.State.WindowedMode ? 1 : 0, Width = 220 };
+            displayMode.SelectionChanged += (_, _) => owner.SetWindowedMode(displayMode.SelectedIndex == 1);
+            body.Children.Add(displayMode);
             var modeChoice = new ComboBox { Header = "背景显示", ItemsSource = MainWindow.BackgroundOptions.Select(option => option.Label).ToArray(), Width = 220 };
             backgroundModeChoice = modeChoice;
             SyncBackgroundMode();

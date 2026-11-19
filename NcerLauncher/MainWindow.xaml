@@ -54,6 +54,7 @@
   <Canvas x:Name="FolderMotionLayer" IsHitTestVisible="False"/>
   <Canvas x:Name="GroupFeedbackLayer" IsHitTestVisible="False"/>
   <Canvas x:Name="DragLayer" IsHitTestVisible="False"/>
+  <Border x:Name="WindowOutline" BorderThickness="1" CornerRadius="12" IsHitTestVisible="False" Visibility="Collapsed"/>
  </Grid>
 </Window>
 

@@ -1,5 +1,5 @@
 #define MyAppName "NcerLauncher"
-#define MyAppVersion "0.3.3"
+#define MyAppVersion "0.3.4"
 [Setup]
 AppId={{1A79B0D1-77D8-4EC0-A603-2B99F173041A}
 AppName={#MyAppName}

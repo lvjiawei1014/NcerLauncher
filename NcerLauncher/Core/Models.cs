@@ -41,6 +41,7 @@ public sealed class LauncherState
     public Dictionary<string, string> Aliases { get; set; } = [];
     public List<AppEntry> ManualApps { get; set; } = [];
     public string Theme { get; set; } = "Default";
+    public bool WindowedMode { get; set; } = true;
     public int IconSize { get; set; } = 72;
     public int NameFontSize { get; set; } = 14;
     public bool ShowIconBackground { get; set; }
