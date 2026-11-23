@@ -66,6 +66,7 @@ public sealed class OrderingService(LauncherState state)
     }
     public static bool IsSystemApp(AppEntry app)
     {
+        if (app.Sources.Any(s => s.Kind == AppEntry.SystemSourceKind)) return true;
         string family = app.Target.Split('!')[0];
         string[] builtIn = ["windows.immersivecontrolpanel", "Microsoft.ScreenSketch", "Microsoft.SecHealthUI", "Microsoft.Windows.DevHome", "Microsoft.WindowsCalculator", "Microsoft.WindowsCamera", "Microsoft.WindowsNotepad", "Microsoft.Paint", "Microsoft.MSPaint", "Microsoft.Windows.Photos", "Microsoft.WindowsStore", "Microsoft.GetHelp", "Microsoft.Getstarted", "Microsoft.WindowsFeedbackHub", "Microsoft.WindowsAlarms", "Microsoft.WindowsSoundRecorder", "Microsoft.WindowsMaps", "Microsoft.People", "Microsoft.YourPhone", "Microsoft.WindowsTerminal", "Microsoft.ZuneMusic", "Microsoft.ZuneVideo", "microsoft.windowscommunicationsapps", "Microsoft.BingWeather", "Microsoft.BingNews", "Microsoft.DesktopAppInstaller"];
         if (app.Kind == "Shell" && builtIn.Any(p => family.StartsWith(p + "_", StringComparison.OrdinalIgnoreCase))) return true;

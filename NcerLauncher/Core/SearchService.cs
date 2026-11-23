@@ -29,7 +29,11 @@ public sealed class SearchService
     {
         query = query.Trim().ToLowerInvariant();
         if (query.Length == 0) return [];
-        return index.Select(e => (e.App, e.Name, Rank: e.Name == query ? 0 : e.Name.StartsWith(query) ? 1 : e.Name.Contains(query) ? 2 : e.Pinyin.Contains(query) || e.Initials.Contains(query) ? 3 : 99))
+        return index.Select(e => (e.App, e.Name, Rank: e.Name == query ? 0
+                : e.Name.StartsWith(query) ? 1
+                : e.Name.Contains(query) ? 2
+                : e.Pinyin.Contains(query) || e.Initials.Contains(query) ? 3
+                : e.App.SearchKeywords.Any(keyword => keyword.Contains(query, StringComparison.OrdinalIgnoreCase)) ? 4 : 99))
             .Where(e => e.Rank < 99).OrderBy(e => e.Rank).ThenByDescending(e => pinned(e.App.Id)).ThenByDescending(e => score(e.App.Id)).ThenByDescending(e => recent(e.App.Id)).ThenBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase).Select(e => e.App).ToList();
     }
 }

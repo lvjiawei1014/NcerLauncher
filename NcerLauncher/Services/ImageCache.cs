@@ -42,7 +42,7 @@ public sealed class ImageCache
     }
     private static bool TryExtractIcon(AppEntry app, string destination)
     {
-        if (app.Kind == "Shell") return false;
+        if (app.Kind is "Shell" or AppEntry.ShellFolderKind) return false;
         string source = app.Location ?? app.Target;
         int index = 0;
         if (!string.IsNullOrWhiteSpace(app.IconLocation))

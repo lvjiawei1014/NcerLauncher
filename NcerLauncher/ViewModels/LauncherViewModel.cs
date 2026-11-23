@@ -51,7 +51,7 @@ public sealed class LauncherViewModel : INotifyPropertyChanged
         State = store.Load(); Layout = new(State); Ordering = new(State); Guidance = new(State.Guidance, clock);
         var cache = catalogPath = Path.Combine(directory ?? StateStore.DataDirectory, "catalog.json");
         try { if (File.Exists(cache)) Apps = JsonSerializer.Deserialize<List<AppEntry>>(File.ReadAllText(cache)) ?? []; } catch { }
-        Apps = Apps.Where(a => a.Sources.Any(s => s.Kind is "UserStartMenu" or "CommonStartMenu" or "StoreApp")).ToList();
+        Apps = Apps.Where(AppCatalog.IsDiscovered).ToList();
         MergeManual(); Layout.ReconcileCatalog(Apps); Search.Rebuild(Apps, State);
         Ordering.BeginSession(Apps, Usage.Snapshot(), false);
         Search.SetRanking(id => State.Pins.ContainsKey(id), id => Ordering.Rank(id).Score, id => Ordering.Rank(id).LastUsed);

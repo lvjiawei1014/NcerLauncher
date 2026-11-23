@@ -6,6 +6,11 @@ namespace NcerLauncher.Services;
 
 public sealed class AppCatalog : IAppCatalog, IAppLauncher
 {
+    private static string ExplorerPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+
+    internal static bool IsDiscovered(AppEntry app) =>
+        app.Sources.Any(s => s.Kind is "UserStartMenu" or "CommonStartMenu" or "StoreApp" or AppEntry.SystemSourceKind);
+
     public Task<IReadOnlyList<AppEntry>> EnumerateAsync() => Sta.Run<IReadOnlyList<AppEntry>>(() =>
     {
         var result = new Dictionary<string, AppEntry>();
@@ -37,10 +42,37 @@ public sealed class AppCatalog : IAppCatalog, IAppLauncher
                 }
             }
             ReadAppsFolder(result);
+            AddSystemEntries(result);
         }
         finally { Marshal.FinalReleaseComObject(links); }
         return result.Values.OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
     });
+    internal static void AddSystemEntries(Dictionary<string, AppEntry> result)
+    {
+        AddFolder("shell:MyComputerFolder", "此电脑", ["我的电脑", "This PC", "My Computer"]);
+        AddFolder("shell:RecycleBinFolder", "回收站", ["Recycle Bin"]);
+
+        var explorerPath = ExplorerPath;
+        var explorerId = AppIdentity.File(explorerPath);
+        var explorer = result.GetValueOrDefault(explorerId)
+            ?? new AppEntry(explorerId, "文件资源管理器", explorerPath, "File", explorerPath);
+        result[explorerId] = explorer with
+        {
+            Sources = [.. explorer.Sources, new(AppEntry.SystemSourceKind, explorerPath, [])],
+            SearchKeywords = ["文件资源管理器", "File Explorer"]
+        };
+
+        void AddFolder(string target, string name, string[] keywords)
+        {
+            var id = AppIdentity.Hash(target);
+            result[id] = new AppEntry(id, name, target, AppEntry.ShellFolderKind)
+            {
+                Sources = [new(AppEntry.SystemSourceKind, target, [])],
+                SearchKeywords = keywords
+            };
+        }
+    }
+
     private static void ReadAppsFolder(Dictionary<string, AppEntry> result)
     {
         dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application")!)!;
@@ -100,6 +132,13 @@ public sealed class AppCatalog : IAppCatalog, IAppLauncher
     });
     public void Launch(AppEntry app)
     {
+        if (app.Kind == AppEntry.ShellFolderKind)
+        {
+            var start = new ProcessStartInfo(ExplorerPath) { UseShellExecute = true };
+            start.ArgumentList.Add(app.Target);
+            Process.Start(start);
+            return;
+        }
         if (app.Kind != "Shell" && !File.Exists(app.Target)) throw new FileNotFoundException("应用或快捷方式已被移动，请刷新列表或重新添加。", app.Target);
         Process.Start(new ProcessStartInfo(app.Kind == "Shell" && !Path.IsPathRooted(app.Target) ? "shell:AppsFolder\\" + app.Target : app.Target) { UseShellExecute = true });
     }
