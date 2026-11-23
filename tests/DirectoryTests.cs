@@ -5,6 +5,23 @@ internal static class DirectoryTests
 {
     public static void Run(Action<bool, string> check)
     {
+        var emptyState = new LauncherState { Order = ["app"] };
+        var emptyLayout = new LayoutService(emptyState);
+        string empty = emptyLayout.CreateEmptyFolder("自定义");
+        string legacy = emptyLayout.CreateFolder("旧文件夹", "app");
+        emptyLayout.MoveInto("app", empty);
+        check(emptyLayout.Folder(legacy) is null && emptyLayout.Parent("app") == empty,
+            "An application can move into a new empty folder and legacy empty folders are removed");
+        emptyLayout.Move("app");
+        var restored = JsonSerializer.Deserialize<LauncherState>(JsonSerializer.Serialize(emptyState))!;
+        var restoredLayout = new LayoutService(restored);
+        restoredLayout.ReconcileCatalog([]);
+        check(restored.Order.SequenceEqual([empty]) && restoredLayout.Folder(empty) is { Name: "自定义", Children.Count: 0 },
+            "A new empty folder survives moving out its last application, reloading and refreshing the catalog");
+        check(VisibilityService.IsVisible(restored, empty, _ => false), "An empty user-created folder is visible");
+        restored.Hidden.Add(empty);
+        check(!VisibilityService.IsVisible(restored, empty, _ => false), "An explicitly hidden empty folder stays hidden");
+
         AppEntry Entry(string id, string[] segments, string kind = "UserStartMenu") => new(id, "测试" + id, id)
         { Sources = [new(kind, "C:/" + kind + "/" + string.Join('/', segments) + "/" + id + ".lnk", segments)] };
         var a = Entry("a", ["开发", "SDK", "工具"]);

@@ -58,6 +58,15 @@ public sealed class ImageCache
             else source = location;
         }
         source = Environment.ExpandEnvironmentVariables(source.Trim().Trim('"'));
+        if (!Path.IsPathFullyQualified(source) && Path.GetFileName(source) == source)
+        {
+            // Shell links often specify explorer.exe or shell32.dll by name.
+            string? resolved = new[] { Path.GetDirectoryName(app.Target), Environment.SystemDirectory,
+                Environment.GetFolderPath(Environment.SpecialFolder.Windows) }
+                .Where(directory => !string.IsNullOrEmpty(directory))
+                .Select(directory => Path.Combine(directory!, source)).FirstOrDefault(File.Exists);
+            if (resolved is not null) source = resolved;
+        }
         if (!File.Exists(source)) return false;
         nint[] handles = new nint[1]; uint[] ids = new uint[1];
         try

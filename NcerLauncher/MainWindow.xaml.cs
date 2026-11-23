@@ -49,6 +49,8 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Root.PreviewKeyDown += (_, _) => ++contextRequestVersion;
+        Root.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => ++contextRequestVersion), true);
         wallpaperBackground = Root.Background;
         InitializeQuickSettings();
         InitializeDragInteraction();
@@ -164,6 +166,7 @@ public sealed partial class MainWindow : Window
     }
     public async void HideLauncher()
     {
+        ++contextRequestVersion;
         if (hiding || (!initializing && transition.State == LauncherVisibility.Hidden)) return;
         lastVisibleInterval = (openedAt, unchecked((uint)Environment.TickCount));
         outsideClicks.Dispose();
@@ -242,7 +245,7 @@ public sealed partial class MainWindow : Window
         if (renderKey == key) return;
         renderKey = key;
         renderRebuildCount++;
-        AppGrid.ContextFlyout = BuildDirectoryMenu(null);
+        Surface.ContextFlyout = BuildDirectoryMenu(null);
         AppGrid.Width = Math.Min(1200, Math.Max(1, Root.ActualWidth - (WindowedMode ? 40 : 96)));
         AppGrid.HorizontalAlignment = HorizontalAlignment.Center;
         var all = Searching ? VM.Search.SearchWithPaths(SearchBox.Text).Select(a => a.App.Id).ToList() : VM.VisibleOrder.ToList();
@@ -284,7 +287,7 @@ public sealed partial class MainWindow : Window
         string accessibleName = VM.Name(id) + (VM.State.Pins.ContainsKey(id) ? "（已置顶）" : "");
         ToolTipService.SetToolTip(button, accessibleName); AutomationProperties.SetName(button, accessibleName);
         button.Click += (_, _) => { if (Environment.TickCount64 >= suppressClickUntil) ActivateTile(id); };
-        button.ContextFlyout = BuildMenu(id);
+        button.ContextRequested += TileContextRequested;
         button.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(TilePointerPressed), true);
         return button;
     }
@@ -319,34 +322,60 @@ public sealed partial class MainWindow : Window
         if (VM.Folder(id) is not null) { OpenFolder(id); }
         else if (VM.Launch(id)) HideLauncher();
     }
-    private MenuFlyout BuildMenu(string id)
+    private MenuFlyout BuildMenu(string id, RecentItems.MenuEntries? entries = null)
     {
         var menu = new MenuFlyout();
         void Item(string label, Action action) { var item = new MenuFlyoutItem { Text = label }; item.Click += (_, _) => action(); menu.Items.Add(item); }
-        Item("打开", () => ActivateTile(id)); Item("重命名", () => Rename(id));
+        Item("打开", () => ActivateTile(id));
+        Item("重命名", () => Rename(id));
         Item(VM.State.Pins.ContainsKey(id) ? "取消置顶" : "置顶", () => VM.TogglePin(id));
-        var container = VM.Layout.Parent(id);
-        Item(VM.Ordering.IsSmart(container) ? "当前目录改为手动排序" : "当前目录恢复智能排序", () => VM.SetSmartSort(container, !VM.Ordering.IsSmart(container)));
-        if (VM.Folder(id) is null) Item("移动到文件夹…", () => ChooseDestination(id));
-        if (VM.Folder(id) is null && container is null) Item("新建文件夹…", () => CreateFolder(id));
         if (VM.Layout.Parent(id) is not null) Item("移回主界面", () => VM.MoveForUser(id, null));
         Item(VM.State.Hidden.Contains(id) ? "恢复显示" : VM.Folder(id) is null ? "隐藏应用" : "隐藏文件夹", () => VM.SetHidden(id, !VM.State.Hidden.Contains(id)));
         if (VM.Folder(id) is null)
         {
             if (VM.Find(id)?.Location is { } location) Item("打开文件位置", () => { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe") { Arguments = "/select,\"" + location + "\"", UseShellExecute = true }); } catch (Exception ex) { VM.Report(ex.Message); } });
         }
-        Item("移到最前", () => VM.MoveForUser(id, container, VM.OrderedChildren(container).FirstOrDefault(child => VM.State.Pins.ContainsKey(child) == VM.State.Pins.ContainsKey(id)), true));
-        Item("移到最后", () => VM.MoveForUser(id, container, null, true));
+        if (entries is not null && VM.Find(id) is { } app)
+        {
+            AddGroup(entries.Recent, true);
+            AddGroup(entries.Tasks, false);
+
+            void AddGroup(IReadOnlyList<RecentItems.Destination> destinations, bool recent)
+            {
+                if (destinations.Count == 0) return;
+                menu.Items.Add(new MenuFlyoutSeparator());
+                foreach (var destination in destinations) menu.Items.Add(CreateJumpItem(app, destination, recent));
+            }
+        }
         StyleMenu(menu);
         return menu;
     }
     private MenuFlyout BuildDirectoryMenu(string? parent)
     {
         var menu = new MenuFlyout();
-        bool smart = VM.Ordering.IsSmart(parent);
-        var item = new MenuFlyoutItem { Text = smart ? "当前目录改为手动排序" : "当前目录恢复智能排序" };
-        item.Click += (_, _) => VM.SetSmartSort(parent, !smart);
-        menu.Items.Add(item);
+        if (parent is null)
+        {
+            var create = new MenuFlyoutItem { Text = "新建文件夹…" };
+            create.Click += async (_, _) => await CreateFolderAsync();
+            menu.Items.Add(create);
+        }
+
+        var sorting = new MenuFlyoutSubItem { Text = "排序方式" };
+        foreach (bool smart in new[] { true, false })
+        {
+            var item = new RadioMenuFlyoutItem
+            {
+                Text = smart ? "智能排序" : "手动排序",
+                GroupName = "DirectorySorting",
+                IsChecked = VM.Ordering.IsSmart(parent) == smart
+            };
+            item.Click += (_, _) =>
+            {
+                if (VM.Ordering.IsSmart(parent) != smart) VM.SetSmartSort(parent, smart);
+            };
+            sorting.Items.Add(item);
+        }
+        menu.Items.Add(sorting);
         StyleMenu(menu);
         return menu;
     }
@@ -355,22 +384,12 @@ public sealed partial class MainWindow : Window
         var name = await Prompt("重命名", VM.Name(id)); if (name is null) return;
         if (VM.Folder(id) is not null) VM.Layout.RenameFolder(id, name); else VM.State.Aliases[id] = name; VM.Save();
     }
-    private async void CreateFolder(string id)
+    private async Task CreateFolderAsync()
     {
-        if (VM.Folder(id) is not null || VM.Layout.Parent(id) is not null) return;
-        var name = await Prompt("新建文件夹", "新建文件夹"); if (name is null) return;
-        VM.Layout.CreateFolder(name, id); VM.Save();
-    }
-    private async void ChooseDestination(string id)
-    {
-        if (VM.Folder(id) is not null) return;
-        try
-        {
-            var picker = CreateDestinationPicker(id, VM.Layout, VM.Name(id));
-            if (await ShowLauncherDialogAsync(picker.Dialog) == ContentDialogResult.Primary)
-            { CommitFolderTitle(); VM.MoveForUser(id, picker.Destination); }
-        }
-        catch (Exception ex) { VM.Report("移动失败：" + ex.Message); }
+        var name = await Prompt("新建文件夹", "新建文件夹");
+        if (name is null) return;
+        VM.Layout.CreateEmptyFolder(name);
+        VM.Save();
     }
     private async Task<string?> Prompt(string title, string value)
     {
@@ -394,7 +413,7 @@ public sealed partial class MainWindow : Window
         SizeFolderPanel();
         if (folderId is null || VM.Folder(folderId) is not { } folder) { CloseFolder(); return; }
         FolderTitleText.Text = folder.Name;
-        FolderTitleDisplay.ContextFlyout = BuildDirectoryMenu(folder.Id);
+        FolderPanel.ContextFlyout = BuildDirectoryMenu(folder.Id);
         if (!editingFolderTitle) FolderTitle.Text = folder.Name;
         FolderGrid.ColumnDefinitions.Clear(); FolderGrid.RowDefinitions.Clear();
         int folderColumns = Math.Clamp((int)((FolderPanel.Width - 56) / 140), 2, 4);

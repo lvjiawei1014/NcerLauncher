@@ -31,13 +31,21 @@ public sealed class LayoutService(LauncherState state)
     private void Detach(string id) { state.Order.Remove(id); foreach (var f in state.Folders) f.Children.Remove(id); }
     private void Cleanup()
     {
-        while (state.Folders.FirstOrDefault(f => f.Children.Count == 0) is { } empty)
+        while (state.Folders.FirstOrDefault(f => f.Children.Count == 0 && !f.KeepWhenEmpty) is { } empty)
         { Detach(empty.Id); state.Folders.Remove(empty); }
     }
     public void RenameFolder(string id, string name)
     {
         if (Folder(id) is not { } folder) return;
         folder.Name = name; state.Aliases[id] = name;
+    }
+    public string CreateEmptyFolder(string name)
+    {
+        var folder = new FolderEntry { Name = name, KeepWhenEmpty = true };
+        state.Folders.Add(folder);
+        state.Order.Add(folder.Id);
+        state.PlacementOverrides[folder.Id] = null;
+        return folder.Id;
     }
     public string CreateFolder(string name, string child)
     {

@@ -6,7 +6,11 @@ public sealed record AppSource(string Kind, string ShortcutPath, string[] Direct
 
 public sealed record AppEntry(string Id, string Name, string Target, string Kind = "Shell", string? Location = null)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RegisteredAppId { get; init; }
     public string? IconLocation { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HasDefaultShortcutArguments { get; init; }
     public string IconKey => AppIdentity.Hash(Id + "\0" + IconLocation + "\0" + Location);
     public List<AppSource> Sources { get; init; } = [];
     [JsonIgnore] public AppSource? PreferredSource => Sources.Where(s => s.Kind is "UserStartMenu" or "CommonStartMenu")
@@ -20,6 +24,7 @@ public sealed class FolderEntry
     public List<string> Children { get; set; } = [];
     public string? ParentId { get; set; }
     public string? SourcePath { get; set; }
+    public bool KeepWhenEmpty { get; set; }
 }
 
 public enum BackgroundMode { BlurredWallpaper, SharpWallpaper, Translucent }

@@ -69,7 +69,6 @@ public sealed partial class MainWindow
             }
             Grid.SetColumn(tile, i % count); Grid.SetRow(tile, i / count);
             tile.TabIndex = i;
-            if (dragPreview is null) tile.ContextFlyout = BuildMenu(id);
             tile.Opacity = id == dragId ? 0 : 1;
             if (animate && oldSlots.TryGetValue(id, out var old))
             {

@@ -28,7 +28,7 @@ public sealed class AppCatalog : IAppCatalog, IAppLauncher
                         var id = AppIdentity.File(target, arguments);
                         var relative = Path.GetRelativePath(root, Path.GetDirectoryName(path)!);
                         var source = new AppSource(sourceKind, path, relative == "." ? [] : relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
-                        var entry = new AppEntry(id, Path.GetFileNameWithoutExtension(path), path, "Shortcut", target) { Sources = [source], IconLocation = (string)shortcut.IconLocation };
+                        var entry = new AppEntry(id, Path.GetFileNameWithoutExtension(path), path, "Shortcut", target) { Sources = [source], IconLocation = (string)shortcut.IconLocation, HasDefaultShortcutArguments = HasDefaultArguments(arguments) };
                         if (result.TryGetValue(id, out var existing)) result[id] = existing with { Sources = [.. existing.Sources, source] };
                         else result.Add(id, entry);
                     }
@@ -36,12 +36,12 @@ public sealed class AppCatalog : IAppCatalog, IAppLauncher
                     finally { if (shortcut is not null) Marshal.FinalReleaseComObject(shortcut); }
                 }
             }
-            AddStoreApps(result);
+            ReadAppsFolder(result);
         }
         finally { Marshal.FinalReleaseComObject(links); }
         return result.Values.OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
     });
-    private static void AddStoreApps(Dictionary<string, AppEntry> result)
+    private static void ReadAppsFolder(Dictionary<string, AppEntry> result)
     {
         dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application")!)!;
         dynamic? folder = null, items = null;
@@ -50,14 +50,24 @@ public sealed class AppCatalog : IAppCatalog, IAppLauncher
             folder = shell.NameSpace("shell:AppsFolder");
             if (folder is null) throw new IOException("无法读取商店应用列表");
             items = folder.Items();
+            var shortcuts = result.Values.Where(app => app.Location is not null)
+                .ToLookup(app => app.Location!, StringComparer.OrdinalIgnoreCase);
             foreach (dynamic item in items)
             {
                 try
                 {
                     string target = item.Path;
                     string name = item.Name;
-                    // Packaged apps use PackageFamilyName!ApplicationId. Leave desktop discovery to start-menu directories.
-                    if (!target.Contains('!') || string.IsNullOrWhiteSpace(name) || IsMaintenanceEntry(name)) continue;
+                    if (!target.Contains('!'))
+                    {
+                        // AppsFolder also exposes the effective ID for classic shortcuts
+                        // whose own property store has no explicit AppUserModelID.
+                        if (item.ExtendedProperty("System.Link.TargetParsingPath") is string path)
+                            foreach (var app in shortcuts[path].Where(app => string.Equals(app.Name, name, StringComparison.OrdinalIgnoreCase)))
+                                result[app.Id] = app with { RegisteredAppId = target };
+                        continue;
+                    }
+                    if (string.IsNullOrWhiteSpace(name) || IsMaintenanceEntry(name)) continue;
                     string id = AppIdentity.Hash(target);
                     result.TryAdd(id, new AppEntry(id, name, target, "Shell") { Sources = [new("StoreApp", target, [])] });
                 }
@@ -71,6 +81,9 @@ public sealed class AppCatalog : IAppCatalog, IAppLauncher
             Marshal.FinalReleaseComObject(shell);
         }
     }
+    private static bool HasDefaultArguments(string arguments) =>
+        arguments.Trim() is "" or "--source-shortcut-location=start-menu";
+
     private static bool IsMaintenanceEntry(string name) => name.Contains("卸载") || name.Contains("Uninstall", StringComparison.OrdinalIgnoreCase);
     public static Task<AppEntry> DescribeManualAsync(string path) => Sta.Run(() =>
     {
@@ -81,7 +94,7 @@ public sealed class AppCatalog : IAppCatalog, IAppLauncher
         {
             shortcut = shell.CreateShortcut(path);
             string target = shortcut.TargetPath, arguments = shortcut.Arguments;
-            return new AppEntry(string.IsNullOrWhiteSpace(target) ? AppIdentity.File(path) : AppIdentity.File(target, arguments), Path.GetFileNameWithoutExtension(path), path, "Shortcut", target) { IconLocation = (string)shortcut.IconLocation };
+            return new AppEntry(string.IsNullOrWhiteSpace(target) ? AppIdentity.File(path) : AppIdentity.File(target, arguments), Path.GetFileNameWithoutExtension(path), path, "Shortcut", target) { IconLocation = (string)shortcut.IconLocation, HasDefaultShortcutArguments = HasDefaultArguments(arguments) };
         }
         finally { if (shortcut is not null) Marshal.FinalReleaseComObject(shortcut); Marshal.FinalReleaseComObject(shell); }
     });

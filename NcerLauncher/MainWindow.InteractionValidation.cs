@@ -195,6 +195,49 @@ public sealed partial class MainWindow
             RestoreInteractionSnapshot(snapshot);
             foreach (var check in await VerifySortingIntegrationAsync()) checks[check.Key] = check.Value;
             foreach (var check in await VerifyQuickSettingsAsync()) checks[check.Key] = check.Value;
+
+            var browser = new AppEntry("test:browser-menu", "测试浏览器", @"C:\Browser\Browser.lnk", "Shortcut", @"C:\Browser\chrome.exe")
+            {
+                HasDefaultShortcutArguments = true
+            };
+            VM.Apps.Add(browser);
+            var browserMenu = BuildMenu(browser.Id);
+            try
+            {
+                browserMenu.ShowAt(Root);
+                await Task.Delay(150);
+                checks["MissingShortcutOmitsJumpGroups"] = !browserMenu.Items.OfType<MenuFlyoutSeparator>().Any();
+                browserMenu.Hide();
+                await Task.Delay(150);
+                var recent = new Services.RecentItems.Destination(new string('项', 48), null, null);
+                browserMenu = BuildMenu(browser.Id, new([new("测试任务", null, null)], [recent]));
+                var entry = browserMenu.Items.OfType<MenuFlyoutItem>().Single(item => Equals(ToolTipService.GetToolTip(item), recent.Title));
+                var beforeOpening = browserMenu.Items.ToArray();
+                browserMenu.Opening += (_, _) => checks["JumpGroupsReadyAtOpening"] =
+                    browserMenu.Items.OfType<MenuFlyoutSeparator>().Count() == 2 && browserMenu.Items.SequenceEqual(beforeOpening);
+                browserMenu.ShowAt(Root);
+                await Task.Delay(350);
+                checks["JumpMenuStructureStableWhileOpening"] = browserMenu.Items.SequenceEqual(beforeOpening);
+                checks["JumpEntryHasIconAndFullTitle"] = entry.Icon is not null &&
+                    Equals(ToolTipService.GetToolTip(entry), new string('项', 48));
+                checks["OpenMenuPresenterShowsLoadedEntry"] = Microsoft.UI.Xaml.Media.VisualTreeHelper
+                    .GetOpenPopupsForXamlRoot(Root.XamlRoot).Select(popup => popup.Child).OfType<MenuFlyoutPresenter>()
+                    .Any(presenter => presenter.Items.Contains(entry));
+                checks["JumpTitlesStayCompact"] = CompactJumpTitle("https://example.com/a/very/long/url?query=value") == "example.com"
+                    && CompactJumpTitle(new string('项', 80)) == new string('项', 16) + "…";
+                browserMenu.Hide();
+                await Task.Delay(150);
+
+                browserMenu = BuildMenu(browser.Id);
+                browserMenu.ShowAt(Root);
+                await Task.Delay(150);
+                checks["BrowserProfileShortcutOmitsGenericTasks"] = !browserMenu.Items.OfType<MenuFlyoutSeparator>().Any();
+            }
+            finally
+            {
+                browserMenu.Hide();
+                VM.Apps.RemoveAll(app => app.Id == browser.Id);
+            }
             foreach (var check in await VerifyBackgroundAsync()) checks[check.Key] = check.Value;
             int guideChanges = 0;
             void GuideChanged() => guideChanges++;

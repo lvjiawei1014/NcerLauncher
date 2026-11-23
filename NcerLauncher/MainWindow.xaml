@@ -20,7 +20,7 @@
   <Image x:Name="Wallpaper" Stretch="UniformToFill" IsHitTestVisible="False"/>
   <Border x:Name="Tint" Background="#650B1220" IsHitTestVisible="False"/>
   <Grid x:Name="LauncherContent">
-  <Grid x:Name="Surface" Margin="32,32,32,24" RowSpacing="16">
+  <Grid x:Name="Surface" Background="Transparent" Margin="32,32,32,24" RowSpacing="16">
    <Grid.RowDefinitions><RowDefinition Height="60"/><RowDefinition Height="*"/><RowDefinition Height="42"/></Grid.RowDefinitions>
    <TextBox x:Name="SearchBox" Width="320" Height="40" Padding="12,0,12,0" FontSize="14" VerticalContentAlignment="Center" VerticalAlignment="Center" HorizontalAlignment="Center" PlaceholderText="搜索应用" CornerRadius="10" TextChanged="Search_TextChanged" KeyDown="Search_KeyDown" TextCompositionStarted="Search_CompositionStarted" TextCompositionEnded="Search_CompositionEnded" AutomationProperties.Name="搜索应用"/>
    <ScrollViewer x:Name="AppScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled" VerticalScrollMode="Disabled">
