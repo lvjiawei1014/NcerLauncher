@@ -39,7 +39,7 @@ public sealed partial class MainWindow
         {
             Title = new TextBlock { Text = title, FontSize = 23, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Width = width - 56 },
-            Content = content, PrimaryButtonText = primaryText, CloseButtonText = "取消",
+            Content = content, PrimaryButtonText = primaryText, CloseButtonText = T("Cancel"),
             DefaultButton = ContentDialogButton.Primary, XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme,
             Background = CreatePopupBackground(Root.ActualTheme == ElementTheme.Light, !ui.AdvancedEffectsEnabled),
             CornerRadius = new CornerRadius(28), BorderThickness = new Thickness(accessibility.HighContrast ? 2 : 0)
@@ -59,7 +59,7 @@ public sealed partial class MainWindow
         if (activeDialog is not null || filePickerOpen) return ContentDialogResult.None;
         activeDialog = dialog;
         try { return await dialog.ShowAsync(); }
-        catch (Exception ex) { VM.Report("无法打开弹窗：" + ex.Message); return ContentDialogResult.None; }
+        catch (Exception ex) { VM.Report(TextError("DialogOpenFailed", ex)); return ContentDialogResult.None; }
         finally { activeDialog = null; }
     }
 
@@ -83,10 +83,10 @@ public sealed partial class MainWindow
             </DataTemplate>
             """);
         var panel = new StackPanel { Spacing = 16, MinWidth = 240 };
-        panel.Children.Add(new TextBlock { Text = "选择目标位置，确认后移动。", Opacity = .7 });
+        panel.Children.Add(new TextBlock { Text = T("MoveSelectDestination"), Opacity = .7 });
         panel.Children.Add(list);
-        var picker = new DestinationPicker(CreateLauncherDialog("移动“" + name + "”", panel, "移到这里"), list);
-        list.ItemsSource = new[] { new FolderDestination(null, "主界面") }.Concat(layout.Children(null).Select(layout.Folder).OfType<FolderEntry>()
+        var picker = new DestinationPicker(CreateLauncherDialog(TF("MoveTitle", name), panel, T("MoveHere")), list);
+        list.ItemsSource = new[] { new FolderDestination(null, T("Home")) }.Concat(layout.Children(null).Select(layout.Folder).OfType<FolderEntry>()
             .Where(f => !layout.IsHidden(f.Id) && layout.CanMove(id, f.Id)).Select(f => new FolderDestination(f.Id, f.Name))).ToArray();
         list.SelectedIndex = 0;
         list.SelectionChanged += (_, _) =>

@@ -49,7 +49,7 @@ public sealed class LayoutService(LauncherState state)
     }
     public string CreateFolder(string name, string child)
     {
-        if (Folder(child) is not null || Parent(child) is not null) throw new InvalidOperationException("只能在主界面使用应用创建文件夹。");
+        if (Folder(child) is not null || Parent(child) is not null) throw new InvalidOperationException("Only an app on Home can be used to create a folder.");
         string? parent = Parent(child); var siblings = Children(parent); int index = siblings.IndexOf(child);
         var folder = new FolderEntry { Name = name, ParentId = parent, Children = [child] };
         Detach(child); state.Folders.Add(folder); siblings.Insert(Math.Clamp(index, 0, siblings.Count), folder.Id);
@@ -57,12 +57,12 @@ public sealed class LayoutService(LauncherState state)
         state.PlacementOverrides[child] = folder.Id; state.PlacementOverrides[folder.Id] = parent;
         return folder.Id;
     }
-    public string? Group(string source, string target)
+    public string? Group(string source, string target, string folderName = "New folder")
     {
         if (source == target || Folder(source) is not null) return null;
         if (Folder(target) is not null) return MoveInto(source, target) ? target : null;
         if (Parent(target) is not null) return null;
-        var id = CreateFolder("新建文件夹", target); MoveInto(source, id); return id;
+        var id = CreateFolder(folderName, target); MoveInto(source, id); return id;
     }
     public void Reconcile(IEnumerable<string> ids)
     {

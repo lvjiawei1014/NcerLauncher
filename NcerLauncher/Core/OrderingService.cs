@@ -49,7 +49,7 @@ public sealed class OrderingService(LauncherState state)
         error = null;
         if (!layout.CanMove(id, parent) || id == before || (before is not null && !layout.Children(parent).Contains(before))) return false;
         if (before is not null && state.Pins.ContainsKey(before) != state.Pins.ContainsKey(id))
-        { error = "置顶项和普通项分别排序，请先置顶或取消置顶。"; return false; }
+        { error = "PinGroupMismatch"; return false; }
         var children = layout.Children(parent);
         var visible = Order(parent, children.Where(c => IsVisible(c, []))).ToArray();
         var hidden = children.Except(visible).ToArray();

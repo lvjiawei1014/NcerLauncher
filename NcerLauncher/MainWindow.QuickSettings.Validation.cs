@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
@@ -16,45 +17,46 @@ public sealed partial class MainWindow
         var originalMode = VM.State.BackgroundMode;
         try
         {
-            async Task SelectOption(string menuName, string label)
+            async Task SelectOption(string menuId, string optionId)
             {
                 quickSettings.ShowAt(SettingsButton); await Task.Delay(200);
-                var sub = quickSettings.Items.OfType<MenuFlyoutSubItem>().Single(item => item.Text == menuName);
+                var sub = quickSettings.Items.OfType<MenuFlyoutSubItem>().Single(item => AutomationProperties.GetAutomationId(item) == "Quick." + menuId);
                 var subPeer = FrameworkElementAutomationPeer.CreatePeerForElement(sub);
                 ((IExpandCollapseProvider)subPeer.GetPattern(PatternInterface.ExpandCollapse)).Expand();
                 await Task.Delay(200);
-                var item = sub.Items.OfType<RadioMenuFlyoutItem>().Single(i => i.Text == label);
+                var item = sub.Items.OfType<RadioMenuFlyoutItem>().Single(i => AutomationProperties.GetAutomationId(i) == optionId);
                 var peer = FrameworkElementAutomationPeer.CreatePeerForElement(item);
                 if (peer.GetPattern(PatternInterface.Invoke) is IInvokeProvider invoke) invoke.Invoke();
                 else if (peer.GetPattern(PatternInterface.SelectionItem) is ISelectionItemProvider select) select.Select();
                 else if (peer.GetPattern(PatternInterface.Toggle) is IToggleProvider toggle) toggle.Toggle();
-                else throw new InvalidOperationException("快捷菜单选项不支持自动化选择：" + label);
+                else throw new InvalidOperationException("The quick setting has no supported automation pattern: " + optionId);
                 await Task.Delay(150); quickSettings.Hide();
                 foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).ToArray())
                     if (popup.Child is MenuFlyoutPresenter) popup.IsOpen = false;
             }
             quickSettings.ShowAt(SettingsButton); await Task.Delay(200);
             checks["QuickSettingsHasCommonOptionsAndMore"] = quickSettings.Items.OfType<MenuFlyoutSubItem>().Select(i => i.Text)
-                .SequenceEqual(["显示模式", "排序方式", "图标大小", "名称字体大小", "背景显示"]) && quickSettings.Items.OfType<MenuFlyoutItem>().Any(i => i.Text == "更多设置…");
+                .SequenceEqual(new[] { "DisplayMode", "SortMode", "IconSize", "NameSize", "Background" }.Select(T))
+                && quickSettings.Items.OfType<MenuFlyoutItem>().Any(i => i.Text == T("MoreSettings"));
             var presenter = VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).Select(p => p.Child).OfType<MenuFlyoutPresenter>().FirstOrDefault();
             if (presenter is not null) await SaveUiSnapshotAsync("quick-settings", presenter);
             quickSettings.Hide();
             var stableTile = AppGrid.Children.FirstOrDefault();
-            await SelectOption("背景显示", "半透明");
+            await SelectOption("Background", "QuickBackground.Translucent");
             checks["QuickBackgroundSelectsTranslucencyWithoutRebuild"] = VM.State.BackgroundMode == BackgroundMode.Translucent
                 && ReferenceEquals(stableTile, AppGrid.Children.FirstOrDefault());
             PopulateQuickSettings();
-            var backgroundMenu = quickSettings.Items.OfType<MenuFlyoutSubItem>().Single(item => item.Text == "背景显示");
+            var backgroundMenu = quickSettings.Items.OfType<MenuFlyoutSubItem>().Single(item => item.Text == T("Background"));
             var backgroundItems = backgroundMenu.Items.OfType<RadioMenuFlyoutItem>().ToArray();
-            checks["QuickBackgroundListsThreeModes"] = backgroundItems.Select(item => item.Text).SequenceEqual(["模糊", "原图", "半透明"]);
-            checks["QuickBackgroundShowsExactlyOneSelection"] = backgroundItems.Where(item => item.IsChecked).Select(item => item.Text).SequenceEqual(["半透明"]);
-            await SelectOption("背景显示", "原图");
+            checks["QuickBackgroundListsThreeModes"] = backgroundItems.Select(item => item.Text).SequenceEqual(BackgroundOptions.Select(option => option.Label));
+            checks["QuickBackgroundShowsExactlyOneSelection"] = backgroundItems.Where(item => item.IsChecked).Select(item => item.Text).SequenceEqual([T("Translucent")]);
+            await SelectOption("Background", "QuickBackground.SharpWallpaper");
             checks["QuickWallpaperSelectsSharpWithoutRebuild"] = VM.State.BackgroundMode == BackgroundMode.SharpWallpaper && ReferenceEquals(stableTile, AppGrid.Children.FirstOrDefault());
-            await SelectOption("背景显示", "模糊");
+            await SelectOption("Background", "QuickBackground.BlurredWallpaper");
             checks["QuickWallpaperSelectsBlur"] = VM.State.BackgroundMode == BackgroundMode.BlurredWallpaper;
-            await SelectOption("图标大小", "96 px");
+            await SelectOption("IconSize", "QuickIconSize.96");
             checks["QuickIconSizeAppliesImmediately"] = VM.State.IconSize == 96;
-            await SelectOption("名称字体大小", "24 px");
+            await SelectOption("NameSize", "QuickNameSize.24");
             checks["QuickNameSizeAppliesImmediately"] = VM.State.NameFontSize == 24 && tiles.Select(t => t.Content).OfType<StackPanel>()
                 .All(p => p.Children.OfType<TextBlock>().First().FontSize == 24);
             Root.UpdateLayout();

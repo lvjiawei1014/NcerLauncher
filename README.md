@@ -1,6 +1,8 @@
 # NcerLauncher
 
-Windows 11 x64 上的应用启动台，默认窗口模式，可切换全屏。C# / .NET 10 / WinUI 3，非打包桌面应用。
+Windows 11 x64 上的应用启动台，默认窗口模式，可切换全屏。C# / .NET 10 / WinUI 3，提供 EXE 桌面版和 MSIX 商店版。
+
+界面支持简体中文和英语，默认跟随 Windows。在「设置 → 常规 → 界面语言」可手动选择，保存后从托盘退出并重新打开。
 
 ## 0.3.4：窗口显示模式与应用图标
 
@@ -149,7 +151,7 @@ Windows 11 x64 上的应用启动台，默认窗口模式，可切换全屏。C#
 
 需要 Windows 11、.NET 10 SDK、Windows SDK 26100 和 WinUI 开发工具。
 
-使用 Visual Studio 2026 打开根目录的 `NcerLauncher.slnx`，将 `NcerLauncher` 设为启动项目，选择 Debug / x64 和 `NcerLauncher (Unpackaged)` 启动项后运行。解决方案包含主应用和核心回归测试项目，保留现有非打包部署方式。项目不提供 MSIX 打包启动项；调试前从托盘退出已有启动器实例，否则单实例逻辑会唤醒旧进程并退出新进程。
+使用 Visual Studio 2026 打开根目录的 `NcerLauncher.slnx`，将 `NcerLauncher` 设为启动项目，选择 Debug / x64 和 `NcerLauncher (Unpackaged)` 启动项后运行。调试前从托盘退出已有启动器实例。MSIX 构建和商店发布见[发布说明](docs/DISTRIBUTION.md)。
 
 ```powershell
 dotnet build NcerLauncher.slnx -p:Platform=x64
@@ -172,7 +174,7 @@ dotnet run --project tests/NcerLauncher.Tests.csproj
 
 ## 数据
 
-所有数据保存在 `%LOCALAPPDATA%/NcerLauncher`：设置和布局 `settings.json`、上一有效备份 `.bak`、索引 `catalog.json`、图标与背景缓存。配置损坏时保留 `.damaged` 并尝试恢复备份。隐藏和重命名仅影响启动器，不修改应用本身。升级和卸载保留用户布局数据。
+EXE 将数据保存在 `%LOCALAPPDATA%/NcerLauncher`，MSIX 使用自己的包数据目录。设置 → 关于可打开当前数据目录。配置损坏时保留 `.damaged` 并尝试恢复备份。隐藏和重命名只影响启动器。两版各自升级时保留数据，跨渠道切换时各用自己的布局和设置。卸载 EXE 会保留配置，卸载 MSIX 时请先备份要保留的文件。
 
 ## 验证边界
 

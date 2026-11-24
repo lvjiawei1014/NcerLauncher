@@ -92,7 +92,7 @@ internal static partial class RecentItems
         List<CustomGroup>? custom = null;
         try { custom = ReadCustomList(appId, includeRecent, limit); }
         catch (Exception ex) when (IsReadFailure(ex)) { }
-        custom ??= [new(new("最近", [], IsHistory: true), Recent)];
+        custom ??= [new(new(T("Recent"), [], IsHistory: true), Recent)];
 
         var groups = new List<MenuGroup>(custom.Count);
         foreach (var group in custom)

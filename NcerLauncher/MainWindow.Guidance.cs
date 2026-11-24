@@ -16,7 +16,7 @@ public sealed partial class MainWindow
 
     private void InitializeGuidance()
     {
-        guideTip = new TeachingTip { IsLightDismissEnabled = true, CloseButtonContent = "知道了", PreferredPlacement = TeachingTipPlacementMode.Top };
+        guideTip = new TeachingTip { IsLightDismissEnabled = true, CloseButtonContent = T("GotIt"), PreferredPlacement = TeachingTipPlacementMode.Top };
         Root.Children.Add(guideTip);
         guideTip.ActionButtonClick += (_, _) =>
         {
@@ -25,7 +25,7 @@ public sealed partial class MainWindow
             if (topic?.Page is { } pageName) OpenSettingsPage(pageName);
             else if (topic?.Id == "search") SearchBox.Focus(FocusState.Programmatic);
             else if (topic?.Id == "quick") quickSettings.ShowAt(SettingsButton);
-            else OpenSettingsPage("使用指南");
+            else OpenSettingsPage("Guide");
         };
         guideTimer = DispatcherQueue.CreateTimer(); guideTimer.Interval = TimeSpan.FromMilliseconds(300);
         guideTimer.Tick += (_, _) => TryShowGuidance();
@@ -67,8 +67,8 @@ public sealed partial class MainWindow
         currentGuide = topic;
         guideTip.Target = topic.Id == "search" ? SearchBox : SettingsButton;
         guideTip.PreferredPlacement = topic.Id == "search" ? TeachingTipPlacementMode.Bottom : TeachingTipPlacementMode.TopLeft;
-        guideTip.Title = topic.Title; guideTip.Subtitle = topic.Description;
-        guideTip.ActionButtonContent = topic.Page is not null ? "前往设置" : topic.Id == "search" ? "开始搜索" : topic.Id == "quick" ? "打开快捷设置" : "查看指南";
+        guideTip.Title = T(topic.TitleKey); guideTip.Subtitle = T(topic.DescriptionKey);
+        guideTip.ActionButtonContent = topic.Page is not null ? T("GoToSettings") : topic.Id == "search" ? T("StartSearch") : topic.Id == "quick" ? T("OpenQuickSettings") : T("ViewGuide");
         guideTip.IsOpen = true;
         VM.Guidance.Shown(topic); VM.SaveGuidance(); guideOpenPending = false; guideTimer.Stop();
     }

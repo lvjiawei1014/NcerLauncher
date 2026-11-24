@@ -20,7 +20,7 @@ public sealed class LauncherViewModel : INotifyPropertyChanged
     public List<AppEntry> Apps { get; private set; } = [];
     public event PropertyChangedEventHandler? PropertyChanged;
     public event Action? Changed;
-    private string status = "正在发现应用…";
+    private string status = T("DiscoveringApps");
     public string Status { get => status; private set { status = value; PropertyChanged?.Invoke(this, new(nameof(Status))); } }
     public bool IsRefreshing { get; private set; }
     private string contentSnapshot = "";
@@ -36,7 +36,7 @@ public sealed class LauncherViewModel : INotifyPropertyChanged
     public void SaveGuidance()
     {
         try { store.Save(State); }
-        catch (Exception ex) { Report("保存使用提示失败：" + ex.Message); }
+        catch (Exception ex) { Report(TextError("SaveTipsFailed", ex)); }
     }
     public void SetHidden(string id, bool hidden)
     {
@@ -51,12 +51,18 @@ public sealed class LauncherViewModel : INotifyPropertyChanged
         State = store.Load(); Layout = new(State); Ordering = new(State); Guidance = new(State.Guidance, clock);
         var cache = catalogPath = Path.Combine(directory ?? StateStore.DataDirectory, "catalog.json");
         try { if (File.Exists(cache)) Apps = JsonSerializer.Deserialize<List<AppEntry>>(File.ReadAllText(cache)) ?? []; } catch { }
-        Apps = Apps.Where(AppCatalog.IsDiscovered).ToList();
+        Apps = Apps.Where(AppCatalog.IsDiscovered).Select(LocalizeSystemEntry).ToList();
         MergeManual(); Layout.ReconcileCatalog(Apps); Search.Rebuild(Apps, State);
         Ordering.BeginSession(Apps, Usage.Snapshot(), false);
         Search.SetRanking(id => State.Pins.ContainsKey(id), id => Ordering.Rank(id).Score, id => Ordering.Rank(id).LastUsed);
         contentSnapshot = Snapshot();
-        if (store.RecoveryMessage is not null) Status = store.RecoveryMessage;
+        if (store.RecoveryMessage is not null) Status = T(store.RecoveryMessage);
+    }
+
+    private static AppEntry LocalizeSystemEntry(AppEntry app)
+    {
+        var key = AppCatalog.SystemNameKey(app);
+        return key is null ? app : app with { Name = T(key) };
     }
     private void MergeManual()
     {
@@ -67,22 +73,22 @@ public sealed class LauncherViewModel : INotifyPropertyChanged
     public async Task RefreshAsync()
     {
         if (IsRefreshing) return;
-        IsRefreshing = true; Status = "正在刷新应用…";
+        IsRefreshing = true; Status = T("RefreshingApps");
         try
         {
-            Apps = (await catalog.EnumerateAsync()).ToList(); MergeManual();
+            Apps = (await catalog.EnumerateAsync()).Select(LocalizeSystemEntry).ToList(); MergeManual();
             Layout.ReconcileCatalog(Apps); Save();
             var cache = catalogPath;
             await File.WriteAllTextAsync(cache + ".tmp", JsonSerializer.Serialize(Apps));
             File.Move(cache + ".tmp", cache, true);
-            Status = $"{Apps.Count(a => !State.Hidden.Contains(a.Id))} 个应用";
+            Status = TF("AppCount", Apps.Count(a => !State.Hidden.Contains(a.Id)));
         }
-        catch (Exception ex) { Status = "刷新失败，保留原有列表：" + ex.Message; }
+        catch (Exception ex) { Status = TextError("RefreshFailed", ex); }
         finally { IsRefreshing = false; PropertyChanged?.Invoke(this, new(nameof(IsRefreshing))); }
     }
     public AppEntry? Find(string id) => Apps.FirstOrDefault(a => a.Id == id);
     public FolderEntry? Folder(string id) => State.Folders.FirstOrDefault(f => f.Id == id);
-    public string Name(string id) => Folder(id)?.Name ?? State.Aliases.GetValueOrDefault(id, Find(id)?.Name ?? "应用");
+    public string Name(string id) => Folder(id)?.Name ?? State.Aliases.GetValueOrDefault(id, Find(id)?.Name ?? T("App"));
     public string FolderName(string id) => Layout.DisplayPath(id);
     public bool IsVisible(string id) => VisibilityService.IsVisible(State, id, child => Find(child) is not null);
     public IReadOnlyList<string> OrderedChildren(string? parent) => Ordering.Order(parent, Layout.Children(parent).Where(IsVisible));
@@ -91,7 +97,7 @@ public sealed class LauncherViewModel : INotifyPropertyChanged
     {
         string before = DisplayOrderSignature();
         int expired = Ordering.BeginSession(Apps, Usage.Snapshot());
-        if (expired > 0) { Save(); Status = $"已取消 {expired} 个长期未使用项目的置顶。"; }
+        if (expired > 0) { Save(); Status = TF("PinsExpired", expired); }
         return before != DisplayOrderSignature();
     }
     private string DisplayOrderSignature() => string.Join("|", new string?[] { null }.Concat(State.Folders.Select(f => (string?)f.Id)).Select(p => string.Join(",", OrderedChildren(p))));
@@ -99,7 +105,7 @@ public sealed class LauncherViewModel : INotifyPropertyChanged
     public void SetSmartSort(string? parent, bool smart)
     {
         if (smart) Ordering.SetSmart(parent); else Ordering.SetManual(parent);
-        Report(smart ? "当前目录已恢复智能排序。" : "当前目录已切换为手动排序，可在菜单中恢复智能排序。");
+        Report(smart ? T("SmartSortRestored") : T("ManualSortApplied"));
         Save();
     }
     public void MoveForUser(string id, string? parent, string? before = null, bool reorder = false)
@@ -107,11 +113,11 @@ public sealed class LauncherViewModel : INotifyPropertyChanged
         if (!Layout.CanMove(id, parent) || id == before) return;
         if (reorder)
         {
-            if (!Ordering.TryManualMove(Layout, id, parent, before, out string? error)) { if (error is not null) Report(error); return; }
+            if (!Ordering.TryManualMove(Layout, id, parent, before, out string? error)) { if (error is not null) Report(T(error)); return; }
         }
         else if (!Layout.MoveInto(id, parent, before)) return;
         Save();
-        if (reorder) Report("当前目录已切换为手动排序，可在菜单中恢复智能排序。");
+        if (reorder) Report(T("ManualSortApplied"));
     }
     internal bool CommitDrag(DragCommit command, out string? resultId)
     {
@@ -121,7 +127,7 @@ public sealed class LauncherViewModel : INotifyPropertyChanged
         {
             if (command.Target is not { } target || !IsVisible(target) || Folder(command.Source) is not null
                 || target == command.Source || Layout.Parent(target) is not null) return false;
-            resultId = Layout.Group(command.Source, target);
+            resultId = Layout.Group(command.Source, target, T("NewFolder"));
             if (resultId is null) return false;
         }
         else
@@ -137,7 +143,7 @@ public sealed class LauncherViewModel : INotifyPropertyChanged
             if (command.Parent == command.SourceParent && current.Where(id => State.Pins.ContainsKey(id) == pinned)
                 .SequenceEqual(projected.Where(id => State.Pins.ContainsKey(id) == pinned))) return false;
             if (!Ordering.TryManualMove(Layout, command.Source, command.Parent, command.Before, out string? error))
-            { if (error is not null) Report(error); return false; }
+            { if (error is not null) Report(T(error)); return false; }
             resultId = command.Source;
         }
         Guidance.MarkUsed("organize"); Save();
@@ -147,7 +153,7 @@ public sealed class LauncherViewModel : INotifyPropertyChanged
     {
         Ordering.UpdateCatalog(Apps);
         try { store.Save(State); }
-        catch (Exception ex) { Status = "保存失败：" + ex.Message; }
+        catch (Exception ex) { Status = TextError("SaveFailed", ex); }
         var snapshot = Snapshot();
         if (snapshot != contentSnapshot)
         {
@@ -155,10 +161,24 @@ public sealed class LauncherViewModel : INotifyPropertyChanged
             Search.Rebuild(Apps, State); Changed?.Invoke();
         }
     }
+
+    internal bool SaveLanguage(string preference)
+    {
+        var previous = State.UiLanguage;
+        State.UiLanguage = UiLanguage.Normalize(preference);
+        try { store.Save(State); return true; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            State.UiLanguage = previous;
+            Status = TextError("SaveFailed", ex);
+            return false;
+        }
+    }
     public bool Launch(string id)
     {
         try { if (Find(id) is not { } app) return false; launcher.Launch(app); Usage.RecordLaunch(id); Guidance.RecordLaunch(); SaveGuidance(); return true; }
-        catch (Exception ex) { Status = "无法打开：" + ex.Message; return false; }
+        catch (FileNotFoundException ex) { Status = TextError("AppTargetMissing", ex); return false; }
+        catch (Exception ex) { Status = TextError("OpenFailed", ex); return false; }
     }
     public async Task AddAsync(string path)
     {

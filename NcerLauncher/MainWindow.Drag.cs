@@ -230,7 +230,7 @@ public sealed partial class MainWindow
             {
                 int targetPage = Pages.Children.Count;
                 var dot = new Button { Content = "●", FontSize = 10, Padding = new Thickness(4), MinWidth = 24, MinHeight = 28, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0) };
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(dot, $"第 {targetPage + 1} 页，共 {pageCount} 页");
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(dot, TF("PageOf", targetPage + 1, pageCount));
                 Pages.Children.Add(dot);
             }
             for (int i = 0; i < Pages.Children.Count; i++) ((Button)Pages.Children[i]).Opacity = i == page ? 1 : .35;
@@ -255,7 +255,7 @@ public sealed partial class MainWindow
             tile.Background = new SolidColorBrush(selected ? Windows.UI.Color.FromArgb(95, 128, 128, 128) : Microsoft.UI.Colors.Transparent);
         }
         highlightedGroup = target; groupWasReady = ready;
-        if (ready) StatusText.Text = VM.Folder(target) is null ? "松开以创建文件夹" : "松开以放入文件夹";
+        if (ready) StatusText.Text = VM.Folder(target) is null ? T("DropCreateFolder") : T("DropIntoFolder");
     }
     private string? highlightedGroup;
     private bool groupWasReady;

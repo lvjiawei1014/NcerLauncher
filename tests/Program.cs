@@ -8,6 +8,7 @@ int passed = 0;
 void Check(bool condition, string description) { if (!condition) throw new Exception(description); Console.WriteLine("PASS " + description); passed++; }
 DirectoryTests.Run(Check);
 ActivationTests.Run(Check);
+LanguageTests.Run(Check);
 DragTests.Run(Check);
 GuidanceVisibilityTests.Run(Check);
 await SortingTests.Run(Check);

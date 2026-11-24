@@ -49,6 +49,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        ApplyLocalizedText();
         Root.PreviewKeyDown += (_, _) => ++contextRequestVersion;
         Root.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => ++contextRequestVersion), true);
         wallpaperBackground = Root.Background;
@@ -67,7 +68,7 @@ public sealed partial class MainWindow : Window
         presenter.SetBorderAndTitleBar(false, false); presenter.IsResizable = false;
         AppWindow.SetPresenter(presenter);
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
-        shell = new(hwnd);
+        shell = new(hwnd, T);
         outsideClicks = new(hwnd, () => DispatcherQueue.TryEnqueue(() =>
         {
             if (!initializing && !hiding && !filePickerOpen && activeDialog is null &&
@@ -84,7 +85,17 @@ public sealed partial class MainWindow : Window
         ApplyHotkey();
         VM.Changed += () => { EndDrag(false); if (!animateReflow) FinishFolderForResize(); visualRevision++; if (loaded) Render(); };
         VM.PropertyChanged += (_, _) => { StatusText.Text = VM.Status; if (loaded) EmptyState.Visibility = tiles.Count == 0 && !VM.IsRefreshing ? Visibility.Visible : Visibility.Collapsed; };
-        Root.Loaded += async (_, _) => { loaded = true; ApplyAppearance(); CenterSearchContent(); Render(); rootReady.TrySetResult(); if (InteractionDataDirectory is null) await VM.RefreshAsync(); await RunReopenBenchmarkAsync(); await RunInteractionValidationAsync(); await RunTaskbarValidationAsync(); await RunDisplayModeValidationAsync(); };
+        Root.Loaded += async (_, _) =>
+        {
+            loaded = true; ApplyAppearance(); CenterSearchContent(); Render(); rootReady.TrySetResult();
+            if (InteractionDataDirectory is null) await VM.RefreshAsync();
+            await RunReopenBenchmarkAsync();
+            await RunInteractionValidationAsync();
+#if !MSIX
+            await RunTaskbarValidationAsync();
+#endif
+            await RunDisplayModeValidationAsync();
+        };
         Root.ActualThemeChanged += (_, _) => ApplyWindowOutline();
         Root.AddHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler(Wheel), true);
         Activated += (_, e) => { Native.SuppressFullscreenClassification(hwnd); AppWindow.IsShownInSwitchers = false; Native.HideFromTaskbar(hwnd); ApplyLauncherFrame(); if (e.WindowActivationState == WindowActivationState.Deactivated && (dragId is not null || pressedTile is not null)) EndDrag(false); if (e.WindowActivationState == WindowActivationState.Deactivated && !initializing && !keepOpenForDiagnostics && !dialogOpen && dragId is null && !hiding) HideLauncher(); };
@@ -93,12 +104,12 @@ public sealed partial class MainWindow : Window
         shell.AppearanceChanged += () => DispatcherQueue.TryEnqueue(() => { ApplyAppearance(); wallpaperChecked = DateTime.MinValue; if (Native.IsWindowVisible(hwnd)) RefreshWallpaper(true); });
         refreshTimer = DispatcherQueue.CreateTimer(); refreshTimer.Interval = TimeSpan.FromMinutes(2);
         refreshTimer.Tick += async (_, _) => { if (InteractionDataDirectory is null && !Native.IsWindowVisible(hwnd) && !dialogOpen && dragId is null) await VM.RefreshAsync(); }; refreshTimer.Start();
-        InitializeTaskbarEntry();
+        InitializeActivation();
     }
     public bool ApplyHotkey()
     {
         bool ok = shell.SetHotkey(VM.State.HotkeyModifiers, VM.State.HotkeyKey);
-        if (!ok) VM.Report("快捷键已被占用，请在设置中更换；仍可通过托盘打开。");
+        if (!ok) VM.Report(T("HotkeyInUse"));
         return ok;
     }
     private void PositionWindow()
@@ -145,7 +156,9 @@ public sealed partial class MainWindow : Window
         int generation = ++visibilityGeneration;
         await EnsureRootReadyAsync();
         if (generation != visibilityGeneration || exiting) return;
+#if !MSIX
         openedAt = unchecked((uint)Environment.TickCount);
+#endif
         hiding = false; page = 0; selection = 0;
         BeginGuidanceOpen();
         int revisionBeforeOrdering = visualRevision;
@@ -168,7 +181,9 @@ public sealed partial class MainWindow : Window
     {
         ++contextRequestVersion;
         if (hiding || (!initializing && transition.State == LauncherVisibility.Hidden)) return;
+#if !MSIX
         lastVisibleInterval = (openedAt, unchecked((uint)Environment.TickCount));
+#endif
         outsideClicks.Dispose();
         CloseGuidance();
         EndDrag(false);
@@ -182,7 +197,10 @@ public sealed partial class MainWindow : Window
     public void ExitApp()
     {
         outsideClicks.Dispose();
-        activationServer?.Dispose(); taskbarEntry?.Dispose();
+        activationServer?.Dispose();
+#if !MSIX
+        taskbarEntry?.Dispose();
+#endif
         exiting = true; ++visibilityGeneration; transition.Stop(); refreshTimer.Stop(); EndDrag(false); ResetFolder(); VM.Save(); VM.Usage.FlushAsync().GetAwaiter().GetResult(); shell.Dispose();
         DisposeFolderBackdrop(); wallpaperBlend?.Dispose(); SystemBackdrop = null; settings?.Close(); Close(); Application.Current.Exit();
     }
@@ -267,7 +285,7 @@ public sealed partial class MainWindow : Window
         {
             int target = i;
             var dot = new Button { Content = "●", FontSize = 10, Padding = new Thickness(4), MinWidth = 24, MinHeight = 28, Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), Opacity = page == i ? 1 : .35 };
-            AutomationProperties.SetName(dot, $"第 {i + 1} 页，共 {count} 页"); dot.Click += (_, _) => { page = target; selection = 0; Render(); Animate(AppGrid, 220, true, true); }; Pages.Children.Add(dot);
+            AutomationProperties.SetName(dot, TF("PageOf", i + 1, count)); dot.Click += (_, _) => { page = target; selection = 0; Render(); Animate(AppGrid, 220, true, true); }; Pages.Children.Add(dot);
         }
         StatusText.Text = VM.Status;
         if (folderId is not null && !folderMotionRunning) RenderFolder();
@@ -284,7 +302,7 @@ public sealed partial class MainWindow : Window
         panel.Children.Add(text);
         if (Searching) { var name = VM.FolderName(id); var path = new TextBlock { Text = name, FontSize = 11, Opacity = .6, TextAlignment = TextAlignment.Center, MaxWidth = 120, Height = 16, TextTrimming = TextTrimming.CharacterEllipsis }; ToolTipService.SetToolTip(path, name); panel.Children.Add(path); }
         var button = new Button { Content = panel, Tag = id, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Width = WindowedMode ? 116 : 140, Padding = new Thickness(WindowedMode ? 4 : 7), Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(14) };
-        string accessibleName = VM.Name(id) + (VM.State.Pins.ContainsKey(id) ? "（已置顶）" : "");
+        string accessibleName = VM.State.Pins.ContainsKey(id) ? TF("PinnedName", VM.Name(id)) : VM.Name(id);
         ToolTipService.SetToolTip(button, accessibleName); AutomationProperties.SetName(button, accessibleName);
         button.Click += (_, _) => { if (Environment.TickCount64 >= suppressClickUntil) ActivateTile(id); };
         button.ContextRequested += TileContextRequested;
@@ -334,17 +352,17 @@ public sealed partial class MainWindow : Window
         bool pinned = VM.State.Pins.ContainsKey(id);
         bool hidden = VM.State.Hidden.Contains(id);
         bool folder = VM.Folder(id) is not null;
-        Item("打开", new SymbolIcon(folder ? Symbol.OpenLocal : Symbol.OpenWith), () => ActivateTile(id));
-        Item("重命名", new SymbolIcon(Symbol.Rename), () => Rename(id));
-        Item(pinned ? "取消置顶" : "置顶", new SymbolIcon(pinned ? Symbol.UnPin : Symbol.Pin), () => VM.TogglePin(id));
+        Item(T("Open"), new SymbolIcon(folder ? Symbol.OpenLocal : Symbol.OpenWith), () => ActivateTile(id));
+        Item(T("Rename"), new SymbolIcon(Symbol.Rename), () => Rename(id));
+        Item(pinned ? T("Unpin") : T("Pin"), new SymbolIcon(pinned ? Symbol.UnPin : Symbol.Pin), () => VM.TogglePin(id));
         if (VM.Layout.Parent(id) is not null)
-            Item("移回主界面", new SymbolIcon(Symbol.Home), () => VM.MoveForUser(id, null));
-        Item(hidden ? "恢复显示" : folder ? "隐藏文件夹" : "隐藏应用",
+            Item(T("MoveToHome"), new SymbolIcon(Symbol.Home), () => VM.MoveForUser(id, null));
+        Item(hidden ? T("Unhide") : folder ? T("HideFolder") : T("HideApp"),
             hidden ? new SymbolIcon(Symbol.View) : new FontIcon { Glyph = "\uED1A", FontFamily = new FontFamily("Segoe Fluent Icons") },
             () => VM.SetHidden(id, !VM.State.Hidden.Contains(id)));
         if (VM.Folder(id) is null)
         {
-            if (VM.Find(id)?.Location is { } location) Item("打开文件位置", new SymbolIcon(Symbol.OpenLocal), () => { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe") { Arguments = "/select,\"" + location + "\"", UseShellExecute = true }); } catch (Exception ex) { VM.Report(ex.Message); } });
+            if (VM.Find(id)?.Location is { } location) Item(T("OpenFileLocation"), new SymbolIcon(Symbol.OpenLocal), () => { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe") { Arguments = "/select,\"" + location + "\"", UseShellExecute = true }); } catch (Exception ex) { VM.Report(TextError("OpenFailed", ex)); } });
         }
         if (entries is not null && VM.Find(id) is { } app)
         {
@@ -370,17 +388,17 @@ public sealed partial class MainWindow : Window
         var menu = new MenuFlyout();
         if (parent is null)
         {
-            var create = new MenuFlyoutItem { Text = "新建文件夹…", Icon = new SymbolIcon(Symbol.NewFolder) };
+            var create = new MenuFlyoutItem { Text = T("NewFolderMenu"), Icon = new SymbolIcon(Symbol.NewFolder) };
             create.Click += async (_, _) => await CreateFolderAsync();
             menu.Items.Add(create);
         }
 
-        var sorting = new MenuFlyoutSubItem { Text = "排序方式", Icon = new SymbolIcon(Symbol.Sort) };
+        var sorting = new MenuFlyoutSubItem { Text = T("SortMode"), Icon = new SymbolIcon(Symbol.Sort) };
         foreach (bool smart in new[] { true, false })
         {
             var item = new RadioMenuFlyoutItem
             {
-                Text = smart ? "智能排序" : "手动排序",
+                Text = smart ? T("SmartSort") : T("ManualSort"),
                 GroupName = "DirectorySorting",
                 IsChecked = VM.Ordering.IsSmart(parent) == smart
             };
@@ -396,20 +414,20 @@ public sealed partial class MainWindow : Window
     }
     private async void Rename(string id)
     {
-        var name = await Prompt("重命名", VM.Name(id)); if (name is null) return;
+        var name = await Prompt(T("Rename"), VM.Name(id)); if (name is null) return;
         if (VM.Folder(id) is not null) VM.Layout.RenameFolder(id, name); else VM.State.Aliases[id] = name; VM.Save();
     }
     private async Task CreateFolderAsync()
     {
-        var name = await Prompt("新建文件夹", "新建文件夹");
+        var name = await Prompt(T("NewFolder"), T("NewFolder"));
         if (name is null) return;
         VM.Layout.CreateEmptyFolder(name);
         VM.Save();
     }
     private async Task<string?> Prompt(string title, string value)
     {
-        var field = new TextBox { Text = value, MaxLength = 60, Header = "名称", PlaceholderText = "输入名称", MinWidth = 240 };
-        var dialog = CreateLauncherDialog(title, field, "保存");
+        var field = new TextBox { Text = value, MaxLength = 60, Header = T("Name"), PlaceholderText = T("EnterName"), MinWidth = 240 };
+        var dialog = CreateLauncherDialog(title, field, T("Save"));
         dialog.IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(value);
         field.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(field.Text);
         dialog.Opened += (_, _) => { field.Focus(FocusState.Programmatic); field.SelectAll(); };
@@ -419,8 +437,8 @@ public sealed partial class MainWindow : Window
     {
         if (filePickerOpen || activeDialog is not null) return;
         filePickerOpen = true;
-        try { var picker = new FileOpenPicker(); InitializeWithWindow.Initialize(picker, owner ?? hwnd); picker.FileTypeFilter.Add(".exe"); picker.FileTypeFilter.Add(".lnk"); var file = await picker.PickSingleFileAsync(); if (file is not null) await VM.AddAsync(file.Path); }
-        catch (Exception ex) { VM.Report("添加失败：" + ex.Message); }
+        try { var picker = new FileOpenPicker { CommitButtonText = T("AddApp") }; InitializeWithWindow.Initialize(picker, owner ?? hwnd); picker.FileTypeFilter.Add(".exe"); picker.FileTypeFilter.Add(".lnk"); var file = await picker.PickSingleFileAsync(); if (file is not null) await VM.AddAsync(file.Path); }
+        catch (Exception ex) { VM.Report(TextError("AddFailed", ex)); }
         finally { filePickerOpen = false; }
     }
     private void RenderFolder()
@@ -485,6 +503,6 @@ public sealed partial class MainWindow : Window
     private void BackFolder() => CloseFolder();
     private void CloseFolder_Click(object sender, RoutedEventArgs e) => CloseFolder();
     private async void Add_Click(object sender, RoutedEventArgs e) => await AddApplicationAsync();
-    public void OpenSettings() => OpenSettingsPage("常规");
+    public void OpenSettings() => OpenSettingsPage("General");
     internal void OpenSettingsPage(string pageName) { HideLauncher(); if (settings is null) { settings = new SettingsWindow(this); settings.Closed += (_, _) => settings = null; } settings.SelectPage(pageName); settings.Activate(); }
 }

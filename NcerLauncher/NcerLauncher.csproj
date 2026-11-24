@@ -9,10 +9,23 @@
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
     <Platforms>x64</Platforms><PlatformTarget>x64</PlatformTarget><RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <UseWinUI>true</UseWinUI><WinUISDKReferences>false</WinUISDKReferences>
-    <WindowsPackageType>None</WindowsPackageType><WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <Distribution Condition="'$(Distribution)' == ''">Exe</Distribution>
+    <DefaultLanguage>en-US</DefaultLanguage>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <SelfContained>true</SelfContained><PublishTrimmed>false</PublishTrimmed><PublishReadyToRun>false</PublishReadyToRun>
     <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(Distribution)' == 'Exe'">
+    <WindowsPackageType>None</WindowsPackageType>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Distribution)' == 'Msix'">
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <DefineConstants>$(DefineConstants);MSIX</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Distribution)' == 'Msix'">
+    <AppxManifest Include="$(DistributionManifest)" Condition="'$(DistributionManifest)' != ''" />
+    <Compile Remove="Services\TaskbarEntryService.cs;SettingsWindow.Taskbar.cs;MainWindow.Taskbar.Validation.cs" />
+  </ItemGroup>
   <ItemGroup>
     <Content Include="Assets\**" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.4654" />
@@ -21,13 +34,17 @@
     <PackageReference Include="TinyPinyin" Version="1.1.0" />
     <PackageReference Include="Microsoft.Graphics.Win2D" Version="1.4.0" />
   </ItemGroup>
-  <Target Name="PublishWinUIResources" AfterTargets="Publish">
+  <Target Name="ValidateDistribution" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(Distribution)' != 'Exe' And '$(Distribution)' != 'Msix'" Text="Distribution must be Exe or Msix." />
+    <Error Condition="'$(Distribution)' == 'Msix' And !Exists('$(DistributionManifest)')" Text="Build the MSIX distribution using scripts/Build-Msix.ps1." />
+  </Target>
+  <Target Name="PublishWinUIResources" AfterTargets="Publish" Condition="'$(Distribution)' == 'Exe'">
     <ItemGroup>
       <LauncherXamlResources Include="$(TargetDir)**\*.xbf;$(TargetDir)$(AssemblyName).pri" Exclude="$(TargetDir)publish\**" />
     </ItemGroup>
     <Copy SourceFiles="@(LauncherXamlResources)" DestinationFiles="@(LauncherXamlResources->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
   </Target>
-  <Target Name="BuildTaskbarEntry" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">
+  <Target Name="BuildTaskbarEntry" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true' And '$(Distribution)' == 'Exe'">
     <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\scripts\Build-TaskbarEntry.ps1&quot;" />
     <ItemGroup>
       <Content Include="..\artifacts\taskbar-native\NcerTaskbarEntry.dll" Link="TaskbarEntry\NcerTaskbarEntry.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

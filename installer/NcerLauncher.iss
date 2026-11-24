@@ -1,5 +1,10 @@
 #define MyAppName "NcerLauncher"
-#define MyAppVersion "0.3.4"
+#ifndef MyAppVersion
+  #error "Supply MyAppVersion or use scripts/Build.ps1 -Installer."
+#endif
+#ifndef PublishDir
+  #define PublishDir "..\artifacts\publish"
+#endif
 [Setup]
 AppId={{1A79B0D1-77D8-4EC0-A603-2B99F173041A}
 AppName={#MyAppName}
@@ -21,17 +26,25 @@ WizardStyle=modern
 CloseApplications=yes
 RestartApplications=no
 DisableProgramGroupPage=yes
+[Languages]
+Name: en; MessagesFile: "compiler:Default.isl"
+Name: zhcn; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+[CustomMessages]
+en.CreateAppShortcut=Create a desktop shortcut
+zhcn.CreateAppShortcut=创建桌面快捷方式
+en.OpenLauncher=Open NcerLauncher
+zhcn.OpenLauncher=打开 NcerLauncher
 [Tasks]
-Name: desktopicon; Description: "Create a desktop shortcut"; Flags: unchecked
+Name: desktopicon; Description: "{cm:CreateAppShortcut}"; Flags: unchecked
 [Files]
-Source: "..\artifacts\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 [Icons]
 Name: "{autoprograms}\NcerLauncher"; Filename: "{app}\NcerLauncher.exe"
 Name: "{autodesktop}\NcerLauncher"; Filename: "{app}\NcerLauncher.exe"; Tasks: desktopicon
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "NcerLauncher"; Flags: uninsdeletevalue
 [Run]
-Filename: "{app}\NcerLauncher.exe"; Description: "Open NcerLauncher"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\NcerLauncher.exe"; Description: "{cm:OpenLauncher}"; Flags: nowait postinstall skipifsilent
 
 
 

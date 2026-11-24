@@ -32,13 +32,14 @@ public sealed partial class SettingsWindow
             await Check("SettingsMaximizedPaneCollapsed", false, true);
             navigation.SelectedItem = navigation.MenuItems[1];
             await Check("AppearancePageLeftAligned", false, false);
-            results["AppearanceIncludesNameFontSize"] = body.Children.OfType<Microsoft.UI.Xaml.Controls.Slider>().Any(s => (string?)s.Header == "应用和文件夹名称字体大小" && s.Value == owner.VM.State.NameFontSize);
+            results["AppearanceIncludesNameFontSize"] = body.Children.OfType<Microsoft.UI.Xaml.Controls.Slider>().Any(s => (string?)s.Header == T("AppFolderNameSize") && s.Value == owner.VM.State.NameFontSize);
             navigation.SelectedItem = navigation.MenuItems[2];
             await Check("AppManagementPageLeftAligned", true, false);
             await owner.SaveUiSnapshotAsync("sorting-settings-0.3.0", navigation);
             navigation.SelectedItem = navigation.FooterMenuItems[0];
             await Check("AboutPageLeftAligned", true, false);
-            results["AboutShowsAppVersionAndDataLocation"] = body.Children.OfType<Microsoft.UI.Xaml.Controls.TextBlock>().Any(t => t.Text.StartsWith("版本 "))
+            var version = typeof(App).Assembly.GetName().Version;
+            results["AboutShowsAppVersionAndDataLocation"] = body.Children.OfType<Microsoft.UI.Xaml.Controls.TextBlock>().Any(t => t.Text == TF("Version", version?.ToString(3) ?? T("Unknown")))
                 && body.Children.OfType<Microsoft.UI.Xaml.Controls.TextBlock>().Any(t => t.Text == Core.StateStore.DataDirectory);
             foreach (var theme in new[] { ElementTheme.Light, ElementTheme.Dark })
             {

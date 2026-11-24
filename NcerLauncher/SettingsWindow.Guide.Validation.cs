@@ -17,30 +17,43 @@ public sealed partial class SettingsWindow
         {
             checks["SettingsOpensWithLightThemeAppliedToWindowAndContent"] = navigation.RequestedTheme == ElementTheme.Light
                 && navigation.ActualTheme == ElementTheme.Light && body.ActualTheme == ElementTheme.Light;
-            SelectPage("应用管理");
+            SelectPage("ManageApps");
             checks["HiddenListIncludesFolderAndApp"] = body.Children.OfType<Grid>().SelectMany(g => g.Children.OfType<TextBlock>())
-                .Any(t => t.Text == "文件夹 · " + owner.VM.Name(folder)) && body.Children.OfType<Grid>().SelectMany(g => g.Children.OfType<TextBlock>()).Any(t => t.Text == "应用 · " + owner.VM.Name(member));
+                .Any(t => t.Text == TF("FolderNameLabel", owner.VM.Name(folder))) && body.Children.OfType<Grid>().SelectMany(g => g.Children.OfType<TextBlock>()).Any(t => t.Text == TF("AppNameLabel", owner.VM.Name(member)));
             owner.VM.SetHidden(folder, false);
             checks["RestoreFolderKeepsAppHidden"] = owner.VM.VisibleOrder.Contains(folder) && owner.VM.State.Hidden.Contains(member);
-            checks["RestoreRefreshesSettingsList"] = !body.Children.OfType<Grid>().SelectMany(g => g.Children.OfType<TextBlock>()).Any(t => t.Text == "文件夹 · " + owner.VM.Name(folder));
-            SelectPage("使用指南");
-            checks["GuidePageHasPreferenceAndReset"] = body.Children.OfType<ToggleSwitch>().Any(t => (string)t.Header == "显示使用提示") && body.Children.OfType<Button>().Any(b => (string)b.Content == "重新显示提示");
-            checks["GuidePageContainsAllTopics"] = Core.GuidanceService.Topics.All(topic => body.Children.OfType<TextBlock>().Any(t => t.Text == topic.Title));
+            checks["RestoreRefreshesSettingsList"] = !body.Children.OfType<Grid>().SelectMany(g => g.Children.OfType<TextBlock>()).Any(t => t.Text == TF("FolderNameLabel", owner.VM.Name(folder)));
+            SelectPage("Guide");
+            checks["GuidePageHasPreferenceAndReset"] = body.Children.OfType<ToggleSwitch>().Any(t => (string)t.Header == T("ShowTips")) && body.Children.OfType<Button>().Any(b => (string)b.Content == T("ResetTips"));
+            checks["GuidePageContainsAllTopics"] = Core.GuidanceService.Topics.All(topic => body.Children.OfType<TextBlock>().Any(t => t.Text == T(topic.TitleKey)));
             navigation.UpdateLayout();
             await Task.Delay(300);
             await owner.SaveUiSnapshotAsync("guidance-page", navigation);
-            SelectPage("常规");
-            checks["GuideSettingsTargetSelectsGeneral"] = body.Children.OfType<ToggleSwitch>().Any(t => (string)t.Header == "登录 Windows 时启动");
-            SelectPage("外观");
+            SelectPage("General");
+            checks["GuideSettingsTargetSelectsGeneral"] = body.Children.OfType<ToggleSwitch>().Any(t => (string)t.Header == T("RunAtSignIn"));
+            var languagePicker = body.Children.OfType<ComboBox>().Single(c =>
+                Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(c) == "Settings.UiLanguage");
+            checks["LanguagePickerUsesSelectedLocale"] = (string)languagePicker.Header ==
+                (Localization.AppStrings.Language == UiLanguage.Chinese ? "界面语言" : "Display language");
+            var savedLanguage = owner.VM.State.UiLanguage;
+            int savedIndex = languagePicker.SelectedIndex;
+            languagePicker.SelectedIndex = Localization.AppStrings.Language == UiLanguage.Chinese ? 2 : 1;
+            checks["SwitchingLanguagePersistsWithoutChangingCurrentUi"] =
+                StateStore.ReadLanguagePreference(MainWindow.InteractionDataDirectory) == owner.VM.State.UiLanguage &&
+                owner.VM.State.UiLanguage != savedLanguage &&
+                (string)languagePicker.Header == T("UiLanguage") &&
+                body.Children.OfType<TextBlock>().Any(text => text.Text == T("RestartForLanguage") && text.Visibility == Visibility.Visible);
+            languagePicker.SelectedIndex = savedIndex;
+            SelectPage("Appearance");
             var originalMode = owner.VM.State.BackgroundMode;
             int originalTintOpacity = owner.VM.State.TranslucentTintOpacity;
-            var theme = body.Children.OfType<ComboBox>().Single(c => (string?)c.Header == "主题");
+            var theme = body.Children.OfType<ComboBox>().Single(c => (string?)c.Header == T("Theme"));
             int originalTheme = theme.SelectedIndex;
             try
             {
-                var mode = body.Children.OfType<ComboBox>().Single(c => (string?)c.Header == "背景显示");
-                checks["AppearanceListsThreeBackgroundModes"] = mode.Items.Cast<string>().SequenceEqual(["模糊", "原图", "半透明"]);
-                mode.SelectedItem = "半透明";
+                var mode = body.Children.OfType<ComboBox>().Single(c => (string?)c.Header == T("Background"));
+                checks["AppearanceListsThreeBackgroundModes"] = mode.Items.Cast<string>().SequenceEqual(MainWindow.BackgroundOptions.Select(option => option.Label));
+                mode.SelectedItem = T("Translucent");
                 checks["AppearanceSelectsTranslucentBackground"] = owner.VM.State.BackgroundMode == BackgroundMode.Translucent;
                 var backdrop = owner.SystemBackdrop;
                 bool themeSwitchesPreserveBackdrop = true;
@@ -71,7 +84,7 @@ public sealed partial class SettingsWindow
                 mode.SelectedIndex = 0;
                 checks["AppearanceSelectsBlurredWallpaper"] = owner.VM.State.BackgroundMode == BackgroundMode.BlurredWallpaper;
                 owner.SetBackgroundMode(BackgroundMode.Translucent);
-                checks["AppearanceReflectsExternalBackgroundSelection"] = (string?)mode.SelectedItem == "半透明";
+                checks["AppearanceReflectsExternalBackgroundSelection"] = (string?)mode.SelectedItem == T("Translucent");
             }
             finally
             {

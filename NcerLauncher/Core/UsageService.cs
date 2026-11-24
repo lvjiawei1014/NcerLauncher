@@ -36,12 +36,12 @@ public sealed class UsageService
             try
             {
                 var loaded = JsonSerializer.Deserialize<UsageDocument>(File.ReadAllText(candidate));
-                if (loaded is null || loaded.Version != 1 || loaded.HistoryStartedUtc == default || loaded.Entries is null || loaded.Entries.Values.Any(e => e is null || !double.IsFinite(e.Score) || e.Score < 0 || e.ScoreUpdatedUtc == default || e.LastLaunchUtc == default)) throw new JsonException("使用记录无效");
+                if (loaded is null || loaded.Version != 1 || loaded.HistoryStartedUtc == default || loaded.Entries is null || loaded.Entries.Values.Any(e => e is null || !double.IsFinite(e.Score) || e.Score < 0 || e.ScoreUpdatedUtc == default || e.LastLaunchUtc == default)) throw new JsonException("Invalid usage history.");
                 document = loaded;
-                if (candidate != path) { revision = 1; LastError = "使用记录已从备份恢复。"; }
+                if (candidate != path) { revision = 1; LastError = "UsageRecovered"; }
                 return;
             }
-            catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { LastError = "使用记录不可读取，已重新开始统计并保留置顶宽限期。"; }
+            catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { LastError = "UsageRestarted"; }
         }
         revision = 1;
         _ = FlushAsync(); // Persist the initial/recovery epoch even before the first recorded launch.
@@ -89,7 +89,7 @@ public sealed class UsageService
             File.Move(path + ".tmp", path, true);
             lock (gate) savedRevision = current;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { LastError = "使用记录保存失败：" + ex.Message; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { System.Diagnostics.Trace.TraceError("Usage save failed: {0}", ex); LastError = "UsageSaveFailed"; }
         finally { writer.Release(); }
     }
 }

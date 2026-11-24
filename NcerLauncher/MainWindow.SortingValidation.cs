@@ -36,14 +36,14 @@ public sealed partial class MainWindow
             vm.TogglePin("a");
             checks["PinActionPromotesItem"] = vm.VisibleOrder.First() == "a";
             vm.MoveForUser("b", null, "a", true);
-            checks["CrossGroupDragGivesReadableFeedback"] = vm.Status.Contains("置顶项") && vm.Ordering.IsSmart(null);
+            checks["CrossGroupDragGivesReadableFeedback"] = vm.Status == T("PinGroupMismatch") && vm.Ordering.IsSmart(null);
             vm.TogglePin("a"); vm.MoveForUser("a", null, "b", true);
             checks["DragSelectsManualModeAndKeepsChosenPosition"] = !vm.Ordering.IsSmart(null) && vm.VisibleOrder.SequenceEqual(["a", "b"]);
             vm.SetSmartSort(null, true);
             checks["MenuRestoresSmartOrder"] = vm.VisibleOrder.SequenceEqual(["b", "a"]);
-            checks["RestoringSmartSortReplacesManualStatus"] = vm.Status == "当前目录已恢复智能排序。";
+            checks["RestoringSmartSortReplacesManualStatus"] = vm.Status == T("SmartSortRestored");
             vm.SetSmartSort(null, false);
-            checks["SelectingManualSortUpdatesStatus"] = vm.Status.Contains("已切换为手动排序");
+            checks["SelectingManualSortUpdatesStatus"] = vm.Status == T("ManualSortApplied");
             vm.SetSmartSort(null, true);
             await vm.Usage.FlushAsync();
             var restarted = new LauncherViewModel(directory, new DiagnosticLauncher(false), null);

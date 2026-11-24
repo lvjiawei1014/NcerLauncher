@@ -1,0 +1,516 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <data name="About" xml:space="preserve">
+    <value>关于</value>
+  </data>
+  <data name="AboutIntro" xml:space="preserve">
+    <value>随时打开应用，让桌面保持简洁。</value>
+  </data>
+  <data name="AddApp" xml:space="preserve">
+    <value>添加应用</value>
+  </data>
+  <data name="AddAppsBody" xml:space="preserve">
+    <value>在应用管理中选择“添加应用”，可添加 exe 或快捷方式；刷新列表重新发现开始菜单及商店应用。</value>
+  </data>
+  <data name="AddFailed" xml:space="preserve">
+    <value>添加失败：</value>
+  </data>
+  <data name="App" xml:space="preserve">
+    <value>应用</value>
+  </data>
+  <data name="AppCount" xml:space="preserve">
+    <value>{0} 个应用</value>
+  </data>
+  <data name="AppDescription" xml:space="preserve">
+    <value>为 Windows 11 打造的应用启动台。支持拼音搜索、文件夹整理、置顶与常用应用智能排序。</value>
+  </data>
+  <data name="AppFolderNameSize" xml:space="preserve">
+    <value>应用和文件夹名称字体大小</value>
+  </data>
+  <data name="AppNameLabel" xml:space="preserve">
+    <value>应用 · {0}</value>
+  </data>
+  <data name="AppSorting" xml:space="preserve">
+    <value>应用排序</value>
+  </data>
+  <data name="AppTargetMissing" xml:space="preserve">
+    <value>应用或快捷方式已被移动，请刷新列表或重新添加。</value>
+  </data>
+  <data name="Appearance" xml:space="preserve">
+    <value>外观</value>
+  </data>
+  <data name="AppearanceIntro" xml:space="preserve">
+    <value>经典启动台布局，适应你的桌面。</value>
+  </data>
+  <data name="Background" xml:space="preserve">
+    <value>背景显示</value>
+  </data>
+  <data name="BackgroundHelp" xml:space="preserve">
+    <value>半透明背景可透出启动器后方的桌面和窗口。系统关闭透明效果或使用高对比度时，背景显示为纯色。文件夹展开时，后方整个主界面会模糊。</value>
+  </data>
+  <data name="Blurred" xml:space="preserve">
+    <value>模糊</value>
+  </data>
+  <data name="Cancel" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="CloseFolder" xml:space="preserve">
+    <value>关闭文件夹</value>
+  </data>
+  <data name="Dark" xml:space="preserve">
+    <value>深色</value>
+  </data>
+  <data name="DataFolderFailed" xml:space="preserve">
+    <value>无法打开数据文件夹：</value>
+  </data>
+  <data name="DataPrivacy" xml:space="preserve">
+    <value>数据与隐私</value>
+  </data>
+  <data name="Days" xml:space="preserve">
+    <value>{0} 天</value>
+  </data>
+  <data name="DefaultSort" xml:space="preserve">
+    <value>默认排序方式</value>
+  </data>
+  <data name="DesktopEdition" xml:space="preserve">
+    <value>桌面版 · EXE</value>
+  </data>
+  <data name="DialogOpenFailed" xml:space="preserve">
+    <value>无法打开弹窗：</value>
+  </data>
+  <data name="DiscoveringApps" xml:space="preserve">
+    <value>正在发现应用…</value>
+  </data>
+  <data name="DisplayMode" xml:space="preserve">
+    <value>显示模式</value>
+  </data>
+  <data name="DropCreateFolder" xml:space="preserve">
+    <value>松开以创建文件夹</value>
+  </data>
+  <data name="DropIntoFolder" xml:space="preserve">
+    <value>松开以放入文件夹</value>
+  </data>
+  <data name="EditFolderName" xml:space="preserve">
+    <value>编辑文件夹名称</value>
+  </data>
+  <data name="EnterName" xml:space="preserve">
+    <value>输入名称</value>
+  </data>
+  <data name="Exit" xml:space="preserve">
+    <value>退出</value>
+  </data>
+  <data name="ExpirePins" xml:space="preserve">
+    <value>长期未用时自动取消置顶</value>
+  </data>
+  <data name="FileExplorer" xml:space="preserve">
+    <value>文件资源管理器</value>
+  </data>
+  <data name="FolderNameLabel" xml:space="preserve">
+    <value>文件夹 · {0}</value>
+  </data>
+  <data name="Frequent" xml:space="preserve">
+    <value>常用</value>
+  </data>
+  <data name="Fullscreen" xml:space="preserve">
+    <value>全屏</value>
+  </data>
+  <data name="General" xml:space="preserve">
+    <value>常规</value>
+  </data>
+  <data name="GeneralIntro" xml:space="preserve">
+    <value>随时打开你的应用，保持桌面简洁。</value>
+  </data>
+  <data name="GoToPage" xml:space="preserve">
+    <value>前往{0}</value>
+  </data>
+  <data name="GoToSettings" xml:space="preserve">
+    <value>前往设置</value>
+  </data>
+  <data name="GotIt" xml:space="preserve">
+    <value>知道了</value>
+  </data>
+  <data name="Guide" xml:space="preserve">
+    <value>使用指南</value>
+  </data>
+  <data name="GuideHiddenBody" xml:space="preserve">
+    <value>隐藏只收起浏览入口，应用仍可通过搜索打开。在设置的应用管理中可以恢复显示。</value>
+  </data>
+  <data name="GuideHiddenTitle" xml:space="preserve">
+    <value>隐藏后仍可搜索</value>
+  </data>
+  <data name="GuideIntro" xml:space="preserve">
+    <value>按需要了解功能，随时回来查看。</value>
+  </data>
+  <data name="GuideOrganizeBody" xml:space="preserve">
+    <value>拖动时图标会让位；在另一图标中央停留 350ms，松手即可创建或移入文件夹。按 Esc 可取消。</value>
+  </data>
+  <data name="GuideOrganizeTitle" xml:space="preserve">
+    <value>拖动整理应用</value>
+  </data>
+  <data name="GuideQuickBody" xml:space="preserve">
+    <value>点击右下角设置按钮，可调整排序方式、图标大小与名称字号。</value>
+  </data>
+  <data name="GuideQuickTitle" xml:space="preserve">
+    <value>常用设置，一点就到</value>
+  </data>
+  <data name="GuideSearchBody" xml:space="preserve">
+    <value>输入应用名称、拼音或首字母，再按 Enter 打开。按 Esc 清空搜索。</value>
+  </data>
+  <data name="GuideSearchTitle" xml:space="preserve">
+    <value>直接输入，即可搜索</value>
+  </data>
+  <data name="GuideStartupBody" xml:space="preserve">
+    <value>在常规设置中开启“登录 Windows 时启动”，启动器就会在登录后后台常驻。</value>
+  </data>
+  <data name="GuideStartupTitle" xml:space="preserve">
+    <value>登录后随时呼出</value>
+  </data>
+  <data name="Hidden" xml:space="preserve">
+    <value>已隐藏</value>
+  </data>
+  <data name="HideApp" xml:space="preserve">
+    <value>隐藏应用</value>
+  </data>
+  <data name="HideFolder" xml:space="preserve">
+    <value>隐藏文件夹</value>
+  </data>
+  <data name="Home" xml:space="preserve">
+    <value>主界面</value>
+  </data>
+  <data name="HotkeyInUse" xml:space="preserve">
+    <value>快捷键已被占用，请在设置中更换；仍可通过托盘打开。</value>
+  </data>
+  <data name="HotkeyRestored" xml:space="preserve">
+    <value>该快捷键已被占用，已恢复之前的设置。</value>
+  </data>
+  <data name="HotkeySaved" xml:space="preserve">
+    <value>快捷键已保存。</value>
+  </data>
+  <data name="IconBackground" xml:space="preserve">
+    <value>显示应用图标圆角背景</value>
+  </data>
+  <data name="IconSize" xml:space="preserve">
+    <value>图标大小</value>
+  </data>
+  <data name="InactivityPeriod" xml:space="preserve">
+    <value>未使用期限</value>
+  </data>
+  <data name="Key" xml:space="preserve">
+    <value>按键</value>
+  </data>
+  <data name="KeyModifiers" xml:space="preserve">
+    <value>组合键</value>
+  </data>
+  <data name="LauncherHotkey" xml:space="preserve">
+    <value>呼出快捷键</value>
+  </data>
+  <data name="Light" xml:space="preserve">
+    <value>浅色</value>
+  </data>
+  <data name="ManageApps" xml:space="preserve">
+    <value>应用管理</value>
+  </data>
+  <data name="ManageAppsIntro" xml:space="preserve">
+    <value>已发现 {0} 个应用。隐藏仅影响浏览入口，应用仍可搜索和启动。</value>
+  </data>
+  <data name="ManualSort" xml:space="preserve">
+    <value>手动排序</value>
+  </data>
+  <data name="ManualSortApplied" xml:space="preserve">
+    <value>当前目录已切换为手动排序，可在菜单中恢复智能排序。</value>
+  </data>
+  <data name="MoreSettings" xml:space="preserve">
+    <value>更多设置…</value>
+  </data>
+  <data name="MoveHere" xml:space="preserve">
+    <value>移到这里</value>
+  </data>
+  <data name="MoveOutBody" xml:space="preserve">
+    <value>拖出面板并停留片刻，文件夹收起后继续选择主界面位置，松手确认。也可右键选择“移回主界面”。文件夹只保留一层。</value>
+  </data>
+  <data name="MoveOutTitle" xml:space="preserve">
+    <value>移出文件夹</value>
+  </data>
+  <data name="MoveSelectDestination" xml:space="preserve">
+    <value>选择目标位置，确认后移动。</value>
+  </data>
+  <data name="MoveTitle" xml:space="preserve">
+    <value>移动“{0}”</value>
+  </data>
+  <data name="MoveToHome" xml:space="preserve">
+    <value>移回主界面</value>
+  </data>
+  <data name="Name" xml:space="preserve">
+    <value>名称</value>
+  </data>
+  <data name="NameSize" xml:space="preserve">
+    <value>名称字体大小</value>
+  </data>
+  <data name="NameSizeValue" xml:space="preserve">
+    <value>{0} px</value>
+  </data>
+  <data name="NewFolder" xml:space="preserve">
+    <value>新建文件夹</value>
+  </data>
+  <data name="NewFolderMenu" xml:space="preserve">
+    <value>新建文件夹…</value>
+  </data>
+  <data name="NoAppsFound" xml:space="preserve">
+    <value>未找到应用</value>
+  </data>
+  <data name="NoHidden" xml:space="preserve">
+    <value>没有隐藏的应用或文件夹</value>
+  </data>
+  <data name="Off" xml:space="preserve">
+    <value>关</value>
+  </data>
+  <data name="On" xml:space="preserve">
+    <value>开</value>
+  </data>
+  <data name="Open" xml:space="preserve">
+    <value>打开</value>
+  </data>
+  <data name="OpenDataFolder" xml:space="preserve">
+    <value>打开数据文件夹</value>
+  </data>
+  <data name="OpenFailed" xml:space="preserve">
+    <value>无法打开：</value>
+  </data>
+  <data name="OpenFileLocation" xml:space="preserve">
+    <value>打开文件位置</value>
+  </data>
+  <data name="OpenItem" xml:space="preserve">
+    <value>打开项目</value>
+  </data>
+  <data name="OpenLauncher" xml:space="preserve">
+    <value>打开启动台</value>
+  </data>
+  <data name="OpenQuickSettings" xml:space="preserve">
+    <value>打开快捷设置</value>
+  </data>
+  <data name="OriginalImage" xml:space="preserve">
+    <value>原图</value>
+  </data>
+  <data name="PageOf" xml:space="preserve">
+    <value>第 {0} 页，共 {1} 页</value>
+  </data>
+  <data name="Pin" xml:space="preserve">
+    <value>置顶</value>
+  </data>
+  <data name="PinGroupMismatch" xml:space="preserve">
+    <value>置顶项和普通项分别排序，请先置顶或取消置顶。</value>
+  </data>
+  <data name="PinSortBody" xml:space="preserve">
+    <value>右键应用或文件夹可置顶。智能排序按启动器内的使用情况排列；拖拽改动顺序后，目标目录切换为手动排序。置顶项与普通项分别整理。</value>
+  </data>
+  <data name="PinSortTitle" xml:space="preserve">
+    <value>置顶与智能排序</value>
+  </data>
+  <data name="Pinned" xml:space="preserve">
+    <value>已固定</value>
+  </data>
+  <data name="PinnedName" xml:space="preserve">
+    <value>{0}（已置顶）</value>
+  </data>
+  <data name="PinsExpired" xml:space="preserve">
+    <value>已取消 {0} 个长期未使用项目的置顶。</value>
+  </data>
+  <data name="PrivacySummary" xml:space="preserve">
+    <value>设置、布局与使用记录保存在本机。使用记录仅用于应用排序，隐藏仅影响浏览入口，应用仍可搜索和启动。</value>
+  </data>
+  <data name="QuickSettings" xml:space="preserve">
+    <value>快捷设置</value>
+  </data>
+  <data name="ReadStartupFailed" xml:space="preserve">
+    <value>无法读取开机启动状态：</value>
+  </data>
+  <data name="Recent" xml:space="preserve">
+    <value>最近</value>
+  </data>
+  <data name="RecycleBin" xml:space="preserve">
+    <value>回收站</value>
+  </data>
+  <data name="RefreshApps" xml:space="preserve">
+    <value>刷新应用</value>
+  </data>
+  <data name="RefreshFailed" xml:space="preserve">
+    <value>刷新失败，保留原有列表：</value>
+  </data>
+  <data name="RefreshList" xml:space="preserve">
+    <value>刷新列表</value>
+  </data>
+  <data name="RefreshingApps" xml:space="preserve">
+    <value>正在刷新应用…</value>
+  </data>
+  <data name="Rename" xml:space="preserve">
+    <value>重命名</value>
+  </data>
+  <data name="RenameFolder" xml:space="preserve">
+    <value>重命名文件夹</value>
+  </data>
+  <data name="ResetTips" xml:space="preserve">
+    <value>重新显示提示</value>
+  </data>
+  <data name="RestartForLanguage" xml:space="preserve">
+    <value>请从系统托盘选择“退出”，再打开 NcerLauncher 以应用语言设置。</value>
+  </data>
+  <data name="RunAtSignIn" xml:space="preserve">
+    <value>登录 Windows 时启动</value>
+  </data>
+  <data name="Save" xml:space="preserve">
+    <value>保存</value>
+  </data>
+  <data name="SaveFailed" xml:space="preserve">
+    <value>保存失败：</value>
+  </data>
+  <data name="SaveHotkey" xml:space="preserve">
+    <value>保存快捷键</value>
+  </data>
+  <data name="SaveTipsFailed" xml:space="preserve">
+    <value>保存使用提示失败：</value>
+  </data>
+  <data name="SearchApps" xml:space="preserve">
+    <value>搜索应用</value>
+  </data>
+  <data name="SetStartupFailed" xml:space="preserve">
+    <value>无法修改开机启动：</value>
+  </data>
+  <data name="Settings" xml:space="preserve">
+    <value>设置</value>
+  </data>
+  <data name="SettingsRecovered" xml:space="preserve">
+    <value>配置读取失败，已尝试恢复备份。</value>
+  </data>
+  <data name="SettingsTitle" xml:space="preserve">
+    <value>NcerLauncher · 设置</value>
+  </data>
+  <data name="ShowHideBody" xml:space="preserve">
+    <value>默认按 Alt+Space 呼出，已有用户沿用保存的快捷键。可在常规设置中修改。点击空白或按 Esc 收起；Esc 会先取消拖拽、清空搜索或关闭文件夹。</value>
+  </data>
+  <data name="ShowHideTitle" xml:space="preserve">
+    <value>呼出与收起</value>
+  </data>
+  <data name="ShowTips" xml:space="preserve">
+    <value>显示使用提示</value>
+  </data>
+  <data name="SmartSort" xml:space="preserve">
+    <value>智能排序</value>
+  </data>
+  <data name="SmartSortRestored" xml:space="preserve">
+    <value>当前目录已恢复智能排序。</value>
+  </data>
+  <data name="SortHelp" xml:space="preserve">
+    <value>仅影响未单独设置排序方式的目录。拖拽调整顺序后，该目录使用手动排序；右键菜单可恢复智能排序。</value>
+  </data>
+  <data name="SortMode" xml:space="preserve">
+    <value>排序方式</value>
+  </data>
+  <data name="StartSearch" xml:space="preserve">
+    <value>开始搜索</value>
+  </data>
+  <data name="StartupDisabledByUser" xml:space="preserve">
+    <value>已在 Windows 中关闭。请在 Windows 设置 → 应用 → 启动中重新开启。</value>
+  </data>
+  <data name="StartupManaged" xml:space="preserve">
+    <value>开机启动由系统策略管理。</value>
+  </data>
+  <data name="SwitchEdition" xml:space="preserve">
+    <value>请先从托盘退出正在运行的 NcerLauncher，再打开此版本。</value>
+  </data>
+  <data name="SystemTheme" xml:space="preserve">
+    <value>跟随系统</value>
+  </data>
+  <data name="TaskbarConnecting" xml:space="preserve">
+    <value>正在连接任务栏…</value>
+  </data>
+  <data name="TaskbarDisabled" xml:space="preserve">
+    <value>未启用</value>
+  </data>
+  <data name="TaskbarEnabled" xml:space="preserve">
+    <value>已启用（实验性）</value>
+  </data>
+  <data name="TaskbarEntry" xml:space="preserve">
+    <value>主屏任务栏入口（实验性）</value>
+  </data>
+  <data name="TaskbarEntryHelp" xml:space="preserve">
+    <value>在主屏任务栏最左侧添加按钮，点击打开启动器。仅支持已验证版本的 Windows 原生底部任务栏。</value>
+  </data>
+  <data name="TaskbarExited" xml:space="preserve">
+    <value>故障：任务栏扩展已退出</value>
+  </data>
+  <data name="TaskbarFailed" xml:space="preserve">
+    <value>故障：</value>
+  </data>
+  <data name="TaskbarIncompatible" xml:space="preserve">
+    <value>不兼容：仅支持已验证版本的原生底部任务栏</value>
+  </data>
+  <data name="TaskbarMissing" xml:space="preserve">
+    <value>不可用：缺少任务栏扩展组件</value>
+  </data>
+  <data name="TaskbarRetry" xml:space="preserve">
+    <value>故障：任务栏入口已停用，可关闭后重试</value>
+  </data>
+  <data name="Tasks" xml:space="preserve">
+    <value>任务</value>
+  </data>
+  <data name="Theme" xml:space="preserve">
+    <value>主题</value>
+  </data>
+  <data name="ThisPc" xml:space="preserve">
+    <value>此电脑</value>
+  </data>
+  <data name="TintOpacity" xml:space="preserve">
+    <value>背景遮色不透明度</value>
+  </data>
+  <data name="TintOpacityValue" xml:space="preserve">
+    <value>背景遮色不透明度（{0}%）</value>
+  </data>
+  <data name="TipsReset" xml:space="preserve">
+    <value>已重置，后续呼出时会按场景重新显示。提示开关保持当前设置。</value>
+  </data>
+  <data name="Translucent" xml:space="preserve">
+    <value>半透明</value>
+  </data>
+  <data name="TrayHelp" xml:space="preserve">
+    <value>启动器会常驻托盘。按 Esc 或点击空白处收起。</value>
+  </data>
+  <data name="TrayTitle" xml:space="preserve">
+    <value>NcerLauncher · 应用启动台</value>
+  </data>
+  <data name="UiLanguage" xml:space="preserve">
+    <value>界面语言</value>
+  </data>
+  <data name="Unhide" xml:space="preserve">
+    <value>恢复显示</value>
+  </data>
+  <data name="Unknown" xml:space="preserve">
+    <value>未知</value>
+  </data>
+  <data name="Unpin" xml:space="preserve">
+    <value>取消置顶</value>
+  </data>
+  <data name="UsageHelp" xml:space="preserve">
+    <value>仅统计从启动器打开的记录，保存在本机。取消置顶后，再次使用会提高排序权重，但不会自动恢复置顶。</value>
+  </data>
+  <data name="UsageRecovered" xml:space="preserve">
+    <value>使用记录已从备份恢复。</value>
+  </data>
+  <data name="UsageRestarted" xml:space="preserve">
+    <value>使用记录不可读取，已重新开始统计并保留置顶宽限期。</value>
+  </data>
+  <data name="UsageSaveFailed" xml:space="preserve">
+    <value>无法保存使用记录。</value>
+  </data>
+  <data name="Version" xml:space="preserve">
+    <value>版本 {0}</value>
+  </data>
+  <data name="ViewGuide" xml:space="preserve">
+    <value>查看指南</value>
+  </data>
+  <data name="Windowed" xml:space="preserve">
+    <value>窗口</value>
+  </data>
+  <data name="WindowsLanguage" xml:space="preserve">
+    <value>跟随 Windows</value>
+  </data>
+</root>

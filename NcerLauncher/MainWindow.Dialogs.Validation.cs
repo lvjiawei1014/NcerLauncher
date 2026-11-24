@@ -66,7 +66,7 @@ public sealed partial class MainWindow
         finally { picker.Dialog.Hide(); await show; }
         checks["DialogStateClearedAfterConfirmation"] = activeDialog is null;
 
-        foreach (var title in new[] { "重命名", "新建文件夹" })
+        foreach (var title in new[] { T("Rename"), T("NewFolder") })
         {
             var prompt = Prompt(title, "测试名称");
             try
@@ -74,7 +74,7 @@ public sealed partial class MainWindow
                 await Task.Delay(350);
                 if (activeDialog is { } dialog)
                 {
-                    await SaveUiSnapshotAsync(title == "重命名" ? "rename-dialog" : "create-folder-dialog", dialog);
+                    await SaveUiSnapshotAsync(title == T("Rename") ? "rename-dialog" : "create-folder-dialog", dialog);
                     dialog.Hide();
                 }
                 checks[title + "CancelReturnsNoValue"] = await prompt.WaitAsync(TimeSpan.FromSeconds(5)) is null;

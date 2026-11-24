@@ -47,6 +47,8 @@ public sealed partial class MainWindow
         Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += frame;
         try
         {
+            checks["SearchUsesSelectedLocale"] = SearchBox.PlaceholderText == (Localization.AppStrings.Language == UiLanguage.Chinese ? "搜索应用" : "Search apps");
+            await SaveUiSnapshotAsync("launcher");
             string snapshot = JsonSerializer.Serialize(VM.State);
             string folder = VM.VisibleOrder.First(id => VM.Folder(id) is not null);
             var main = VM.VisibleOrder.Where(id => VM.Folder(id) is null && !Pinned(id)).ToArray();
@@ -240,7 +242,7 @@ public sealed partial class MainWindow
                     explorerRows.SequenceEqual(["已固定", "固定目录", "常用", "常用目录"]);
                 var pinnedOnly = BuildMenu(browser.Id, explorerEntries with { Groups = [explorerEntries.Groups[0], explorerEntries.Groups[1] with { Items = [] }] });
                 checks["ExplorerEmptyGroupsAreOmitted"] = pinnedOnly.Items.OfType<MenuFlyoutSeparator>().Count() == 1
-                    && !pinnedOnly.Items.OfType<MenuFlyoutItem>().Any(item => item.Text == "常用");
+                    && !pinnedOnly.Items.OfType<MenuFlyoutItem>().Any(item => item.Text == T("Frequent"));
 
                 browserMenu = BuildMenu(browser.Id);
                 browserMenu.ShowAt(Root);

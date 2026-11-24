@@ -50,13 +50,13 @@ public sealed class AppCatalog : IAppCatalog, IAppLauncher
     });
     internal static void AddSystemEntries(Dictionary<string, AppEntry> result)
     {
-        AddFolder("shell:MyComputerFolder", "此电脑", ["我的电脑", "This PC", "My Computer"]);
-        AddFolder("shell:RecycleBinFolder", "回收站", ["Recycle Bin"]);
+        AddFolder("shell:MyComputerFolder", "This PC", ["此电脑", "我的电脑", "This PC", "My Computer"]);
+        AddFolder("shell:RecycleBinFolder", "Recycle Bin", ["回收站", "Recycle Bin"]);
 
         var explorerPath = ExplorerPath;
         var explorerId = AppIdentity.File(explorerPath);
         var explorer = result.GetValueOrDefault(explorerId)
-            ?? new AppEntry(explorerId, "文件资源管理器", explorerPath, "File", explorerPath);
+            ?? new AppEntry(explorerId, "File Explorer", explorerPath, "File", explorerPath);
         result[explorerId] = explorer with
         {
             RegisteredAppId = ExplorerAppId,
@@ -73,6 +73,13 @@ public sealed class AppCatalog : IAppCatalog, IAppLauncher
                 SearchKeywords = keywords
             };
         }
+    }
+
+    internal static string? SystemNameKey(AppEntry app)
+    {
+        if (app.Id == AppIdentity.Hash("shell:MyComputerFolder")) return "ThisPc";
+        if (app.Id == AppIdentity.Hash("shell:RecycleBinFolder")) return "RecycleBin";
+        return app.Id == AppIdentity.File(ExplorerPath) ? "FileExplorer" : null;
     }
 
     private static void ReadAppsFolder(Dictionary<string, AppEntry> result)

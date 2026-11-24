@@ -4,7 +4,12 @@ namespace NcerLauncher.Core;
 
 public sealed class StateStore : IStateStore
 {
-    public static string DataDirectory => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NcerLauncher");
+    public static string DataDirectory =>
+#if MSIX
+        Windows.Storage.ApplicationData.Current.LocalFolder.Path;
+#else
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NcerLauncher");
+#endif
     private readonly string path;
     private readonly object gate = new();
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
@@ -14,6 +19,44 @@ public sealed class StateStore : IStateStore
         Directory.CreateDirectory(directory ?? DataDirectory);
         path = Path.Combine(directory ?? DataDirectory, "settings.json");
     }
+
+    private static LauncherState ReadState(string candidate, out JsonDocument document)
+    {
+        document = JsonDocument.Parse(File.ReadAllText(candidate));
+        try
+        {
+            var state = document.RootElement.Deserialize<LauncherState>() ?? throw new JsonException();
+            if (state.Version is not (1 or 2 or 3) || state.Order is null || state.Folders is null ||
+                state.Hidden is null || state.Aliases is null || state.ManualApps is null ||
+                state.PlacementOverrides is null || state.Folders.Any(f => f is null || f.Children is null))
+                throw new JsonException("Unsupported settings format.");
+            state.UiLanguage = UiLanguage.Normalize(state.UiLanguage);
+            return state;
+        }
+        catch
+        {
+            document.Dispose();
+            throw;
+        }
+    }
+
+    public static string ReadLanguagePreference(string? directory = null)
+    {
+        string settings = Path.Combine(directory ?? DataDirectory, "settings.json");
+        foreach (var candidate in new[] { settings, settings + ".bak" })
+        {
+            if (!File.Exists(candidate)) continue;
+            try
+            {
+                var state = ReadState(candidate, out var document);
+                document.Dispose();
+                return state.UiLanguage;
+            }
+            catch (Exception ex) when (ex is JsonException or IOException or NotSupportedException or UnauthorizedAccessException) { }
+        }
+        return UiLanguage.System;
+    }
+
     public LauncherState Load()
     {
         foreach (var candidate in new[] { path, path + ".bak" })
@@ -21,13 +64,12 @@ public sealed class StateStore : IStateStore
             if (!File.Exists(candidate)) continue;
             try
             {
-                using var document = JsonDocument.Parse(File.ReadAllText(candidate));
+                var state = ReadState(candidate, out var parsed);
+                using var document = parsed;
                 var config = document.RootElement;
-                var state = config.Deserialize<LauncherState>() ?? throw new JsonException();
                 if (!config.TryGetProperty(nameof(LauncherState.HideWallpaper), out _)
                     && config.TryGetProperty(nameof(LauncherState.BlurWallpaper), out _))
                     state.HideWallpaper = false;
-                if (state.Version is not (1 or 2 or 3) || state.Order is null || state.Folders is null || state.Hidden is null || state.Aliases is null || state.ManualApps is null || state.PlacementOverrides is null || state.Folders.Any(f => f.Children is null)) throw new JsonException("不支持的配置格式");
                 if (state.Version < 3 && !File.Exists(path + ".pre-flat-backup")) File.Copy(candidate, path + ".pre-flat-backup");
                 if (state.Version == 1 && !File.Exists(path + ".v1-backup")) File.Copy(candidate, path + ".v1-backup");
                 state.IconSize = Math.Clamp(state.IconSize, 56, 96);
@@ -46,7 +88,7 @@ public sealed class StateStore : IStateStore
             }
             catch (Exception ex) when (ex is JsonException or IOException or NotSupportedException)
             {
-                RecoveryMessage = "配置读取失败，已尝试恢复备份。";
+                RecoveryMessage = "SettingsRecovered";
                 // Preserve the broken file for recovery; never overwrite the last good backup with it.
                 if (candidate == path) File.Copy(path, path + ".damaged", true);
             }

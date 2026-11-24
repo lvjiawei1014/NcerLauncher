@@ -1,5 +1,8 @@
 using Microsoft.UI.Xaml;
 using NcerLauncher.Services;
+#if MSIX
+using Microsoft.Windows.AppLifecycle;
+#endif
 namespace NcerLauncher;
 public partial class App : Application
 {
@@ -15,15 +18,29 @@ public partial class App : Application
     }
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
-        mutex = new Mutex(true, "Local\\NcerLauncher.SingleInstance" + (MainWindow.InteractionDataDirectory is { } testDirectory ? "." + Core.AppIdentity.Hash(testDirectory) : ""), out bool created);
-        var request = Core.ActivationRequests.FromArguments(Environment.GetCommandLineArgs());
-        if (!created) {
-            bool delivered = await ActivationServer.SendAsync(request);
-            if (!delivered && request == Core.ActivationRequest.Open) Native.PostMessage((nint)0xffff, ShellIntegration.WakeMessage, 0, 0);
-            Exit(); return;
+        var arguments = Environment.GetCommandLineArgs();
+        bool background = arguments.Contains("--background");
+#if MSIX
+        background |= AppInstance.GetCurrent().GetActivatedEventArgs()?.Kind == ExtendedActivationKind.StartupTask;
+#endif
+        mutex = new Mutex(false, "Local\\NcerLauncher.SingleInstance" + (MainWindow.InteractionDataDirectory is { } testDirectory ? "." + Core.AppIdentity.Hash(testDirectory) : ""));
+        var request = Core.ActivationRequests.FromArguments(arguments);
+        bool ownsMutex;
+        try { ownsMutex = mutex.WaitOne(0); }
+        catch (AbandonedMutexException) { ownsMutex = true; }
+        if (!ownsMutex)
+        {
+            if (!background && !await ActivationServer.SendAsync(request))
+            {
+                Localization.AppStrings.Initialize(Core.StateStore.ReadLanguagePreference(MainWindow.InteractionDataDirectory));
+                Native.MessageBox(0, T("SwitchEdition"), "NcerLauncher", 0x40);
+            }
+            Exit();
+            return;
         }
+        Localization.AppStrings.Initialize(Core.StateStore.ReadLanguagePreference(MainWindow.InteractionDataDirectory));
         window = new MainWindow();
-        if (Environment.GetCommandLineArgs().Contains("--background")) window.InitializeInBackground();
+        if (background) window.InitializeInBackground();
         else window.HandleActivation(request);
     }
 }

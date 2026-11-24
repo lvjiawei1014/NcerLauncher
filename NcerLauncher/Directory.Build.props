@@ -1,0 +1,11 @@
+<Project>
+  <PropertyGroup Condition="'$(Distribution)' == 'Msix'">
+    <MsixIntermediateRoot Condition="'$(MsixBuildRoot)' == ''">obj\msix</MsixIntermediateRoot>
+    <MsixOutputRoot Condition="'$(MsixBuildRoot)' == ''">bin\msix</MsixOutputRoot>
+    <MsixIntermediateRoot Condition="'$(MsixBuildRoot)' != ''">$(MsixBuildRoot)\obj</MsixIntermediateRoot>
+    <MsixOutputRoot Condition="'$(MsixBuildRoot)' != ''">$(MsixBuildRoot)\bin</MsixOutputRoot>
+    <BaseIntermediateOutputPath>$(MsixIntermediateRoot)\$(MsixBuildMode)\</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(MsixOutputRoot)\$(MsixBuildMode)\</BaseOutputPath>
+    <DefaultItemExcludes>$(DefaultItemExcludes);obj\**;bin\**</DefaultItemExcludes>
+  </PropertyGroup>
+</Project>

@@ -22,7 +22,7 @@ internal static partial class RecentItems
                 var frequent = includeHistory && frequentLimit > 0
                     ? ReadExplorerGroup(lists, ExplorerFrequentList, frequentLimit, pinned)
                     : [];
-                return new([new("已固定", pinned, false), new("常用", frequent, true)]);
+                return new([new(T("Pinned"), pinned, false), new(T("Frequent"), frequent, true)]);
             }
             finally { Marshal.ReleaseComObject(shell); }
         }
@@ -40,7 +40,7 @@ internal static partial class RecentItems
             try { ReadAutomaticList(AppCatalog.ExplorerAppId, Frequent, frequentLimit, frequent); }
             catch (Exception ex) when (IsReadFailure(ex)) { }
         }
-        return new([new("常用", frequent, true)]);
+        return new([new(T("Frequent"), frequent, true)]);
     }
 
     private static List<Destination> ReadExplorerGroup(IExplorerDestinationList lists, int group, uint limit,

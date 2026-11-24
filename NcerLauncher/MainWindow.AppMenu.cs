@@ -40,7 +40,7 @@ public sealed partial class MainWindow
         item.Click += async (_, _) =>
         {
             try { if (await RecentItems.OpenAsync(destination, hwnd, isRecent)) HideLauncher(); }
-            catch (Exception ex) { VM.Report("无法打开：" + ex.Message); }
+            catch (Exception ex) { VM.Report(TextError("OpenFailed", ex)); }
         };
         return item;
     }
@@ -93,7 +93,7 @@ public sealed partial class MainWindow
         string label = string.Join(" ", title.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         if (Uri.TryCreate(label, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
             label = uri.IdnHost;
-        if (label.Length == 0) return "打开项目";
+        if (label.Length == 0) return T("OpenItem");
 
         const int maxWidth = 32;
         var text = new StringBuilder();

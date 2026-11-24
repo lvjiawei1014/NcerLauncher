@@ -4,6 +4,8 @@ namespace NcerLauncher.Services;
 
 internal static class Native
 {
+    [DllImport("user32.dll", EntryPoint = "MessageBoxW", CharSet = CharSet.Unicode)]
+    internal static extern int MessageBox(nint window, string text, string caption, uint type);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern bool SetProp(nint hwnd, string name, nint value);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] internal static extern nint GetProp(nint hwnd, string name);
     [DllImport("shell32.dll")] internal static extern int SHQueryUserNotificationState(out int state);
@@ -152,18 +154,23 @@ internal static class Native
 
 public sealed partial class ShellIntegration : IDisposable
 {
+#if !MSIX
     public static readonly uint WakeMessage = Native.RegisterWindowMessage("NcerLauncher.Wake.1");
+#endif
     private readonly uint taskbarCreated = Native.RegisterWindowMessage("TaskbarCreated");
     private readonly nint hwnd;
     private readonly Native.SubclassProc callback;
     private Native.NOTIFYICONDATA tray;
     private bool perPixelTransparency;
     public event Action? Toggle, Open, Settings, Refresh, Exit, DisplayChanged, AppearanceChanged;
-    public ShellIntegration(nint handle)
+    private readonly Func<string, string> text;
+
+    public ShellIntegration(nint handle, Func<string, string> text)
     {
+        this.text = text;
         hwnd = handle; callback = WindowProc;
         Native.SetWindowSubclass(hwnd, callback, 1, 0);
-        tray = new() { Size = (uint)Marshal.SizeOf<Native.NOTIFYICONDATA>(), Window = hwnd, Id = 1, Flags = 7, Callback = 0x8001, Tip = "NcerLauncher · 应用启动台", Info = "", Title = "", Icon = Native.LoadImage(0, Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"), 1, 32, 32, 0x10) };
+        tray = new() { Size = (uint)Marshal.SizeOf<Native.NOTIFYICONDATA>(), Window = hwnd, Id = 1, Flags = 7, Callback = 0x8001, Tip = text("TrayTitle"), Info = "", Title = "", Icon = Native.LoadImage(0, Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"), 1, 32, 32, 0x10) };
         Native.Shell_NotifyIcon(0, ref tray);
     }
     public bool SetHotkey(uint modifiers, uint key)
@@ -199,7 +206,9 @@ public sealed partial class ShellIntegration : IDisposable
             Marshal.StructureToPtr(styles, l, false);
             return result;
         }
+#if !MSIX
         if (msg == WakeMessage) { Open?.Invoke(); return 0; }
+#endif
         if (msg == taskbarCreated) Native.Shell_NotifyIcon(0, ref tray);
         if (msg == 0x312) { Toggle?.Invoke(); return 0; }
         if (msg == 0x7e || msg == 0x2e0) DisplayChanged?.Invoke();
@@ -216,10 +225,10 @@ public sealed partial class ShellIntegration : IDisposable
                 int command;
                 try
                 {
-                    Native.AppendMenu(menu, 0, 1, "打开启动台");
-                    Native.AppendMenu(menu, 0, 2, "设置");
-                    Native.AppendMenu(menu, 0, 3, "刷新应用");
-                    Native.AppendMenu(menu, 0, 4, "退出");
+                    Native.AppendMenu(menu, 0, 1, text("OpenLauncher"));
+                    Native.AppendMenu(menu, 0, 2, text("Settings"));
+                    Native.AppendMenu(menu, 0, 3, text("RefreshApps"));
+                    Native.AppendMenu(menu, 0, 4, text("Exit"));
                     try { AddTrayMenuIcons(menu, icons); }
                     catch (Exception ex) when (ex is ExternalException or ArgumentException) { }
                     command = Native.TrackPopupMenu(menu, 0x100 | 0x2, pt.X, pt.Y, 0, hwnd, 0);

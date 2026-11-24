@@ -1,0 +1,516 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <data name="About" xml:space="preserve">
+    <value>About</value>
+  </data>
+  <data name="AboutIntro" xml:space="preserve">
+    <value>Open apps quickly and keep your desktop clear.</value>
+  </data>
+  <data name="AddApp" xml:space="preserve">
+    <value>Add app</value>
+  </data>
+  <data name="AddAppsBody" xml:space="preserve">
+    <value>In Manage apps, select Add app to add an EXE or shortcut. Refresh the list to discover Start menu and Microsoft Store apps again.</value>
+  </data>
+  <data name="AddFailed" xml:space="preserve">
+    <value>Couldn’t add the app.</value>
+  </data>
+  <data name="App" xml:space="preserve">
+    <value>App</value>
+  </data>
+  <data name="AppCount" xml:space="preserve">
+    <value>Apps: {0}</value>
+  </data>
+  <data name="AppDescription" xml:space="preserve">
+    <value>An app launcher for Windows 11 with Pinyin search, folders, pinning, and smart sorting.</value>
+  </data>
+  <data name="AppFolderNameSize" xml:space="preserve">
+    <value>App and folder name text size</value>
+  </data>
+  <data name="AppNameLabel" xml:space="preserve">
+    <value>App · {0}</value>
+  </data>
+  <data name="AppSorting" xml:space="preserve">
+    <value>App sorting</value>
+  </data>
+  <data name="AppTargetMissing" xml:space="preserve">
+    <value>The app or shortcut has moved. Refresh the list or add it again.</value>
+  </data>
+  <data name="Appearance" xml:space="preserve">
+    <value>Appearance</value>
+  </data>
+  <data name="AppearanceIntro" xml:space="preserve">
+    <value>Adjust the launcher to suit your desktop.</value>
+  </data>
+  <data name="Background" xml:space="preserve">
+    <value>Background</value>
+  </data>
+  <data name="BackgroundHelp" xml:space="preserve">
+    <value>The translucent background shows the desktop and windows behind the launcher. A solid color is used when transparency is off or high contrast is on. The launcher blurs behind an open folder.</value>
+  </data>
+  <data name="Blurred" xml:space="preserve">
+    <value>Blurred</value>
+  </data>
+  <data name="Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="CloseFolder" xml:space="preserve">
+    <value>Close folder</value>
+  </data>
+  <data name="Dark" xml:space="preserve">
+    <value>Dark</value>
+  </data>
+  <data name="DataFolderFailed" xml:space="preserve">
+    <value>Couldn’t open the data folder.</value>
+  </data>
+  <data name="DataPrivacy" xml:space="preserve">
+    <value>Data and privacy</value>
+  </data>
+  <data name="Days" xml:space="preserve">
+    <value>{0} days</value>
+  </data>
+  <data name="DefaultSort" xml:space="preserve">
+    <value>Default sort order</value>
+  </data>
+  <data name="DesktopEdition" xml:space="preserve">
+    <value>Desktop edition · EXE</value>
+  </data>
+  <data name="DialogOpenFailed" xml:space="preserve">
+    <value>The dialog couldn’t be opened.</value>
+  </data>
+  <data name="DiscoveringApps" xml:space="preserve">
+    <value>Finding apps…</value>
+  </data>
+  <data name="DisplayMode" xml:space="preserve">
+    <value>Display mode</value>
+  </data>
+  <data name="DropCreateFolder" xml:space="preserve">
+    <value>Release to create a folder</value>
+  </data>
+  <data name="DropIntoFolder" xml:space="preserve">
+    <value>Release to move into folder</value>
+  </data>
+  <data name="EditFolderName" xml:space="preserve">
+    <value>Edit folder name</value>
+  </data>
+  <data name="EnterName" xml:space="preserve">
+    <value>Enter a name</value>
+  </data>
+  <data name="Exit" xml:space="preserve">
+    <value>Exit</value>
+  </data>
+  <data name="ExpirePins" xml:space="preserve">
+    <value>Unpin inactive items automatically</value>
+  </data>
+  <data name="FileExplorer" xml:space="preserve">
+    <value>File Explorer</value>
+  </data>
+  <data name="FolderNameLabel" xml:space="preserve">
+    <value>Folder · {0}</value>
+  </data>
+  <data name="Frequent" xml:space="preserve">
+    <value>Frequent</value>
+  </data>
+  <data name="Fullscreen" xml:space="preserve">
+    <value>Full screen</value>
+  </data>
+  <data name="General" xml:space="preserve">
+    <value>General</value>
+  </data>
+  <data name="GeneralIntro" xml:space="preserve">
+    <value>Open your apps quickly and keep your desktop clear.</value>
+  </data>
+  <data name="GoToPage" xml:space="preserve">
+    <value>Go to {0}</value>
+  </data>
+  <data name="GoToSettings" xml:space="preserve">
+    <value>Go to Settings</value>
+  </data>
+  <data name="GotIt" xml:space="preserve">
+    <value>Got it</value>
+  </data>
+  <data name="Guide" xml:space="preserve">
+    <value>User guide</value>
+  </data>
+  <data name="GuideHiddenBody" xml:space="preserve">
+    <value>You can still find and open hidden apps in search. To show them on Home again, go to Manage apps in Settings.</value>
+  </data>
+  <data name="GuideHiddenTitle" xml:space="preserve">
+    <value>Find hidden items in search</value>
+  </data>
+  <data name="GuideIntro" xml:space="preserve">
+    <value>Find tips for using the launcher.</value>
+  </data>
+  <data name="GuideOrganizeBody" xml:space="preserve">
+    <value>Icons move aside as you drag. Pause over the middle of another icon for 350 ms, then drop to create or move into a folder. Press Esc to cancel.</value>
+  </data>
+  <data name="GuideOrganizeTitle" xml:space="preserve">
+    <value>Drag to organize apps</value>
+  </data>
+  <data name="GuideQuickBody" xml:space="preserve">
+    <value>Use Quick Settings in the lower-right corner to change sorting, icon size, and name text size.</value>
+  </data>
+  <data name="GuideQuickTitle" xml:space="preserve">
+    <value>Quick access to common settings</value>
+  </data>
+  <data name="GuideSearchBody" xml:space="preserve">
+    <value>Type an app name, Pinyin, or initials, then press Enter to open it. Press Esc to clear the search.</value>
+  </data>
+  <data name="GuideSearchTitle" xml:space="preserve">
+    <value>Type to search</value>
+  </data>
+  <data name="GuideStartupBody" xml:space="preserve">
+    <value>Turn on Start when I sign in to Windows in General settings to keep the launcher ready in the tray.</value>
+  </data>
+  <data name="GuideStartupTitle" xml:space="preserve">
+    <value>Keep the launcher ready after sign-in</value>
+  </data>
+  <data name="Hidden" xml:space="preserve">
+    <value>Hidden</value>
+  </data>
+  <data name="HideApp" xml:space="preserve">
+    <value>Hide app</value>
+  </data>
+  <data name="HideFolder" xml:space="preserve">
+    <value>Hide folder</value>
+  </data>
+  <data name="Home" xml:space="preserve">
+    <value>Home</value>
+  </data>
+  <data name="HotkeyInUse" xml:space="preserve">
+    <value>Shortcut in use. Open from the system tray.</value>
+  </data>
+  <data name="HotkeyRestored" xml:space="preserve">
+    <value>That shortcut is in use. The previous shortcut was restored.</value>
+  </data>
+  <data name="HotkeySaved" xml:space="preserve">
+    <value>Shortcut saved.</value>
+  </data>
+  <data name="IconBackground" xml:space="preserve">
+    <value>Show rounded backgrounds behind app icons</value>
+  </data>
+  <data name="IconSize" xml:space="preserve">
+    <value>Icon size</value>
+  </data>
+  <data name="InactivityPeriod" xml:space="preserve">
+    <value>Inactivity period</value>
+  </data>
+  <data name="Key" xml:space="preserve">
+    <value>Key</value>
+  </data>
+  <data name="KeyModifiers" xml:space="preserve">
+    <value>Modifier keys</value>
+  </data>
+  <data name="LauncherHotkey" xml:space="preserve">
+    <value>Launcher shortcut</value>
+  </data>
+  <data name="Light" xml:space="preserve">
+    <value>Light</value>
+  </data>
+  <data name="ManageApps" xml:space="preserve">
+    <value>Manage apps</value>
+  </data>
+  <data name="ManageAppsIntro" xml:space="preserve">
+    <value>Apps found: {0}. Hidden apps still appear in search and can be launched.</value>
+  </data>
+  <data name="ManualSort" xml:space="preserve">
+    <value>Manual sort</value>
+  </data>
+  <data name="ManualSortApplied" xml:space="preserve">
+    <value>This location now uses manual sort. You can restore smart sort from the menu.</value>
+  </data>
+  <data name="MoreSettings" xml:space="preserve">
+    <value>More settings…</value>
+  </data>
+  <data name="MoveHere" xml:space="preserve">
+    <value>Move here</value>
+  </data>
+  <data name="MoveOutBody" xml:space="preserve">
+    <value>Drag an item outside the folder and pause. Once the folder closes, drop the item on Home. You can also right-click and choose Move to Home. Folders cannot be nested.</value>
+  </data>
+  <data name="MoveOutTitle" xml:space="preserve">
+    <value>Move out of a folder</value>
+  </data>
+  <data name="MoveSelectDestination" xml:space="preserve">
+    <value>Select a destination, then confirm the move.</value>
+  </data>
+  <data name="MoveTitle" xml:space="preserve">
+    <value>Move “{0}”</value>
+  </data>
+  <data name="MoveToHome" xml:space="preserve">
+    <value>Move to Home</value>
+  </data>
+  <data name="Name" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="NameSize" xml:space="preserve">
+    <value>Name text size</value>
+  </data>
+  <data name="NameSizeValue" xml:space="preserve">
+    <value>{0} px</value>
+  </data>
+  <data name="NewFolder" xml:space="preserve">
+    <value>New folder</value>
+  </data>
+  <data name="NewFolderMenu" xml:space="preserve">
+    <value>New folder…</value>
+  </data>
+  <data name="NoAppsFound" xml:space="preserve">
+    <value>No apps found</value>
+  </data>
+  <data name="NoHidden" xml:space="preserve">
+    <value>No hidden apps or folders</value>
+  </data>
+  <data name="Off" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="On" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="Open" xml:space="preserve">
+    <value>Open</value>
+  </data>
+  <data name="OpenDataFolder" xml:space="preserve">
+    <value>Open data folder</value>
+  </data>
+  <data name="OpenFailed" xml:space="preserve">
+    <value>Couldn’t open the item.</value>
+  </data>
+  <data name="OpenFileLocation" xml:space="preserve">
+    <value>Open file location</value>
+  </data>
+  <data name="OpenItem" xml:space="preserve">
+    <value>Open item</value>
+  </data>
+  <data name="OpenLauncher" xml:space="preserve">
+    <value>Open launcher</value>
+  </data>
+  <data name="OpenQuickSettings" xml:space="preserve">
+    <value>Open Quick Settings</value>
+  </data>
+  <data name="OriginalImage" xml:space="preserve">
+    <value>Original image</value>
+  </data>
+  <data name="PageOf" xml:space="preserve">
+    <value>Page {0} of {1}</value>
+  </data>
+  <data name="Pin" xml:space="preserve">
+    <value>Pin</value>
+  </data>
+  <data name="PinGroupMismatch" xml:space="preserve">
+    <value>Pinned and unpinned items are sorted separately. Pin or unpin the item first.</value>
+  </data>
+  <data name="PinSortBody" xml:space="preserve">
+    <value>Right-click an app or folder to pin it. Smart sort uses launch history. Dragging to reorder switches that location to manual sort. Pinned and unpinned items are sorted separately.</value>
+  </data>
+  <data name="PinSortTitle" xml:space="preserve">
+    <value>Pinning and smart sort</value>
+  </data>
+  <data name="Pinned" xml:space="preserve">
+    <value>Pinned</value>
+  </data>
+  <data name="PinnedName" xml:space="preserve">
+    <value>{0} (pinned)</value>
+  </data>
+  <data name="PinsExpired" xml:space="preserve">
+    <value>Inactive items unpinned: {0}.</value>
+  </data>
+  <data name="PrivacySummary" xml:space="preserve">
+    <value>Settings, layout, and launch history stay on this device. History is used for sorting. You can still search for and open hidden apps.</value>
+  </data>
+  <data name="QuickSettings" xml:space="preserve">
+    <value>Quick Settings</value>
+  </data>
+  <data name="ReadStartupFailed" xml:space="preserve">
+    <value>Couldn’t read the startup setting.</value>
+  </data>
+  <data name="Recent" xml:space="preserve">
+    <value>Recent</value>
+  </data>
+  <data name="RecycleBin" xml:space="preserve">
+    <value>Recycle Bin</value>
+  </data>
+  <data name="RefreshApps" xml:space="preserve">
+    <value>Refresh apps</value>
+  </data>
+  <data name="RefreshFailed" xml:space="preserve">
+    <value>Couldn’t refresh apps. The existing list was kept.</value>
+  </data>
+  <data name="RefreshList" xml:space="preserve">
+    <value>Refresh list</value>
+  </data>
+  <data name="RefreshingApps" xml:space="preserve">
+    <value>Refreshing apps…</value>
+  </data>
+  <data name="Rename" xml:space="preserve">
+    <value>Rename</value>
+  </data>
+  <data name="RenameFolder" xml:space="preserve">
+    <value>Rename folder</value>
+  </data>
+  <data name="ResetTips" xml:space="preserve">
+    <value>Show tips again</value>
+  </data>
+  <data name="RestartForLanguage" xml:space="preserve">
+    <value>Select Exit in the system tray, then reopen NcerLauncher to apply the language change.</value>
+  </data>
+  <data name="RunAtSignIn" xml:space="preserve">
+    <value>Start when I sign in to Windows</value>
+  </data>
+  <data name="Save" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="SaveFailed" xml:space="preserve">
+    <value>Couldn’t save settings.</value>
+  </data>
+  <data name="SaveHotkey" xml:space="preserve">
+    <value>Save shortcut</value>
+  </data>
+  <data name="SaveTipsFailed" xml:space="preserve">
+    <value>Couldn’t save tips.</value>
+  </data>
+  <data name="SearchApps" xml:space="preserve">
+    <value>Search apps</value>
+  </data>
+  <data name="SetStartupFailed" xml:space="preserve">
+    <value>Couldn’t change the startup setting.</value>
+  </data>
+  <data name="Settings" xml:space="preserve">
+    <value>Settings</value>
+  </data>
+  <data name="SettingsRecovered" xml:space="preserve">
+    <value>Couldn’t read settings. The launcher tried to recover a backup.</value>
+  </data>
+  <data name="SettingsTitle" xml:space="preserve">
+    <value>NcerLauncher · Settings</value>
+  </data>
+  <data name="ShowHideBody" xml:space="preserve">
+    <value>Press Alt+Space by default. Change the shortcut in General settings. Click outside or press Esc to hide the launcher. Esc first cancels a drag, clears the search, or closes an open folder.</value>
+  </data>
+  <data name="ShowHideTitle" xml:space="preserve">
+    <value>Show and hide the launcher</value>
+  </data>
+  <data name="ShowTips" xml:space="preserve">
+    <value>Show tips</value>
+  </data>
+  <data name="SmartSort" xml:space="preserve">
+    <value>Smart sort</value>
+  </data>
+  <data name="SmartSortRestored" xml:space="preserve">
+    <value>Smart sort restored for this location.</value>
+  </data>
+  <data name="SortHelp" xml:space="preserve">
+    <value>Applies to locations without their own sort order. Dragging to reorder switches the location to manual sort. Restore smart sort from the context menu.</value>
+  </data>
+  <data name="SortMode" xml:space="preserve">
+    <value>Sort order</value>
+  </data>
+  <data name="StartSearch" xml:space="preserve">
+    <value>Start searching</value>
+  </data>
+  <data name="StartupDisabledByUser" xml:space="preserve">
+    <value>Turned off in Windows. To turn it on again, go to Windows Settings → Apps → Startup.</value>
+  </data>
+  <data name="StartupManaged" xml:space="preserve">
+    <value>Startup is managed by system policy.</value>
+  </data>
+  <data name="SwitchEdition" xml:space="preserve">
+    <value>Exit the running copy of NcerLauncher from the system tray, then open this edition.</value>
+  </data>
+  <data name="SystemTheme" xml:space="preserve">
+    <value>Use system theme</value>
+  </data>
+  <data name="TaskbarConnecting" xml:space="preserve">
+    <value>Connecting to the taskbar…</value>
+  </data>
+  <data name="TaskbarDisabled" xml:space="preserve">
+    <value>Disabled</value>
+  </data>
+  <data name="TaskbarEnabled" xml:space="preserve">
+    <value>Enabled (experimental)</value>
+  </data>
+  <data name="TaskbarEntry" xml:space="preserve">
+    <value>Primary taskbar button (experimental)</value>
+  </data>
+  <data name="TaskbarEntryHelp" xml:space="preserve">
+    <value>Adds a launcher button at the left of the primary taskbar. Available on verified versions of the standard Windows bottom taskbar.</value>
+  </data>
+  <data name="TaskbarExited" xml:space="preserve">
+    <value>The taskbar extension exited.</value>
+  </data>
+  <data name="TaskbarFailed" xml:space="preserve">
+    <value>Couldn’t start the taskbar button.</value>
+  </data>
+  <data name="TaskbarIncompatible" xml:space="preserve">
+    <value>Incompatible: requires a verified version of the standard Windows bottom taskbar</value>
+  </data>
+  <data name="TaskbarMissing" xml:space="preserve">
+    <value>Unavailable: missing taskbar components</value>
+  </data>
+  <data name="TaskbarRetry" xml:space="preserve">
+    <value>The taskbar button stopped. Turn it off and on to retry.</value>
+  </data>
+  <data name="Tasks" xml:space="preserve">
+    <value>Tasks</value>
+  </data>
+  <data name="Theme" xml:space="preserve">
+    <value>Theme</value>
+  </data>
+  <data name="ThisPc" xml:space="preserve">
+    <value>This PC</value>
+  </data>
+  <data name="TintOpacity" xml:space="preserve">
+    <value>Background tint opacity</value>
+  </data>
+  <data name="TintOpacityValue" xml:space="preserve">
+    <value>Background tint opacity ({0}%)</value>
+  </data>
+  <data name="TipsReset" xml:space="preserve">
+    <value>Tips have been reset and will appear again when relevant. Your tips setting is unchanged.</value>
+  </data>
+  <data name="Translucent" xml:space="preserve">
+    <value>Translucent</value>
+  </data>
+  <data name="TrayHelp" xml:space="preserve">
+    <value>The launcher stays in the system tray. Press Esc or click outside to hide it.</value>
+  </data>
+  <data name="TrayTitle" xml:space="preserve">
+    <value>NcerLauncher · App launcher</value>
+  </data>
+  <data name="UiLanguage" xml:space="preserve">
+    <value>Display language</value>
+  </data>
+  <data name="Unhide" xml:space="preserve">
+    <value>Unhide</value>
+  </data>
+  <data name="Unknown" xml:space="preserve">
+    <value>Unknown</value>
+  </data>
+  <data name="Unpin" xml:space="preserve">
+    <value>Unpin</value>
+  </data>
+  <data name="UsageHelp" xml:space="preserve">
+    <value>Only launches made here count, and the history stays on this device. Launching an unpinned item can raise its rank but doesn’t pin it again.</value>
+  </data>
+  <data name="UsageRecovered" xml:space="preserve">
+    <value>Launch history was restored from a backup.</value>
+  </data>
+  <data name="UsageRestarted" xml:space="preserve">
+    <value>Launch history couldn’t be read. Tracking has restarted, and pinned items retain their grace period.</value>
+  </data>
+  <data name="UsageSaveFailed" xml:space="preserve">
+    <value>Couldn’t save launch history.</value>
+  </data>
+  <data name="Version" xml:space="preserve">
+    <value>Version {0}</value>
+  </data>
+  <data name="ViewGuide" xml:space="preserve">
+    <value>View guide</value>
+  </data>
+  <data name="Windowed" xml:space="preserve">
+    <value>Windowed</value>
+  </data>
+  <data name="WindowsLanguage" xml:space="preserve">
+    <value>Use Windows language</value>
+  </data>
+</root>

@@ -52,7 +52,7 @@ internal static partial class RecentItems
                 if (value is 1 or 2)
                 {
                     uint list = value == 1 ? Frequent : Recent;
-                    groups.Add(new(new(list == Frequent ? "常用" : "最近", [], IsHistory: true), list));
+                    groups.Add(new(new(list == Frequent ? T("Frequent") : T("Recent"), [], IsHistory: true), list));
                 }
             }
             else
@@ -70,13 +70,13 @@ internal static partial class RecentItems
                         ReadCustomLink(bytes.AsSpan(start, length).ToArray(), packagedAppId) is { } entry)
                         AddDistinct(items, entry);
                 }
-                if (items.Count > 0) groups.Add(new(new(isHistory ? heading : "任务", items, isHistory)));
+                if (items.Count > 0) groups.Add(new(new(isHistory ? heading : T("Tasks"), items, isHistory)));
             }
             if (reader.ReadUInt32() != CategoryFooter) return null;
         }
         if (reader.BaseStream.Position != reader.BaseStream.Length) return null;
         if (categoryCount == 1 && groups is [{ Menu.IsHistory: false }])
-            groups.Insert(0, new(new("最近", [], IsHistory: true), Recent));
+            groups.Insert(0, new(new(T("Recent"), [], IsHistory: true), Recent));
         return groups;
     }
 

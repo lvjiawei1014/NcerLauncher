@@ -24,7 +24,7 @@ public sealed record AppEntry(string Id, string Name, string Target, string Kind
 public sealed class FolderEntry
 {
     public string Id { get; set; } = "folder:" + Guid.NewGuid().ToString("N");
-    public string Name { get; set; } = "新建文件夹";
+    public string Name { get; set; } = "";
     public List<string> Children { get; set; } = [];
     public string? ParentId { get; set; }
     public string? SourcePath { get; set; }
@@ -50,6 +50,8 @@ public sealed class LauncherState
     public Dictionary<string, string> Aliases { get; set; } = [];
     public List<AppEntry> ManualApps { get; set; } = [];
     public string Theme { get; set; } = "Default";
+    [System.Text.Json.Serialization.JsonConverter(typeof(UiLanguagePreferenceConverter))]
+    public string UiLanguage { get; set; } = Core.UiLanguage.System;
     public bool WindowedMode { get; set; } = true;
     public int IconSize { get; set; } = 72;
     public int NameFontSize { get; set; } = 14;

@@ -13,8 +13,8 @@ namespace NcerLauncher;
 
 public sealed partial class MainWindow
 {
-    internal static IReadOnlyList<(BackgroundMode Mode, string Label)> BackgroundOptions { get; } =
-        [(BackgroundMode.BlurredWallpaper, "模糊"), (BackgroundMode.SharpWallpaper, "原图"), (BackgroundMode.Translucent, "半透明")];
+    internal static IReadOnlyList<(BackgroundMode Mode, string Label)> BackgroundOptions =>
+        [(BackgroundMode.BlurredWallpaper, T("Blurred")), (BackgroundMode.SharpWallpaper, T("OriginalImage")), (BackgroundMode.Translucent, T("Translucent"))];
     internal event Action? BackgroundModeChanged;
     private readonly Brush wallpaperBackground;
     private readonly SolidColorBrush transparentBackground = new(Colors.Transparent);

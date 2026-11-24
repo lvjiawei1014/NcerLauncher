@@ -8,12 +8,14 @@ internal sealed class TaskbarEntryService : IDisposable
     private Process? host;
     private int generation;
     private readonly SemaphoreSlim lifecycle = new(1, 1);
-    public string Status { get; private set; } = "未启用";
+    private string statusKey = "TaskbarDisabled";
+    public string Status => T(statusKey);
     public event Action? Changed;
     public event Action? DisabledByButton;
     private readonly Action<Action> dispatch;
     public TaskbarEntryService(Action<Action> dispatch) => this.dispatch = dispatch;
-    private void SetStatus(string status) { Status = status; Changed?.Invoke(); }
+    internal string StatusKey => statusKey;
+    private void SetStatus(string status) { statusKey = status; Changed?.Invoke(); }
 
     public async Task SetEnabledAsync(bool enabled)
     {
@@ -29,13 +31,13 @@ internal sealed class TaskbarEntryService : IDisposable
     {
         await StopAsync();
         if (current != generation) return;
-        if (!enabled) { SetStatus("未启用"); return; }
+        if (!enabled) { SetStatus("TaskbarDisabled"); return; }
         try
         {
             string directory = Path.Combine(AppContext.BaseDirectory, "TaskbarEntry");
             string executable = Path.Combine(directory, "NcerTaskbarHost.exe");
             string source = Path.Combine(directory, "NcerTaskbarEntry.dll");
-            if (!File.Exists(executable) || !File.Exists(source)) { SetStatus("不可用：缺少任务栏扩展组件"); return; }
+            if (!File.Exists(executable) || !File.Exists(source)) { SetStatus("TaskbarMissing"); return; }
             // Explorer retains an inert DLL until exit. Copy by hash so upgrades never
             // overwrite a mapped DLL or lock the installation directory during uninstall.
             string hash = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(source)));
@@ -59,11 +61,11 @@ internal sealed class TaskbarEntryService : IDisposable
                     if (line == "STATE Disabled") { DisabledByButton?.Invoke(); return; }
                     string? status = line switch
                     {
-                        "STATE Starting" => "正在连接任务栏…", "STATE Enabled" => "已启用（实验性）",
-                        "STATE Incompatible" => "不兼容：仅支持已验证版本的原生底部任务栏",
-                        "STATE Fault" => "故障：任务栏入口已停用，可关闭后重试", _ => null
+                        "STATE Starting" => "TaskbarConnecting", "STATE Enabled" => "TaskbarEnabled",
+                        "STATE Incompatible" => "TaskbarIncompatible",
+                        "STATE Fault" => "TaskbarRetry", _ => null
                     };
-                    if ((line == "STATE Starting" || line == "STATE Enabled") && process.HasExited) status = "故障：任务栏扩展已退出";
+                    if ((line == "STATE Starting" || line == "STATE Enabled") && process.HasExited) status = "TaskbarExited";
                     if (status is not null) SetStatus(status);
                     if (line.StartsWith("DIAGNOSTIC ")) Log(line);
                 });
@@ -71,14 +73,14 @@ internal sealed class TaskbarEntryService : IDisposable
             process.ErrorDataReceived += (_, e) => { if (e.Data is { } line) Log(line); };
             process.Exited += (_, _) => dispatch(() =>
             {
-                if (current == generation && (Status.StartsWith("已启用") || Status.StartsWith("正在"))) SetStatus("故障：任务栏扩展已退出");
+                if (current == generation && (statusKey is "TaskbarEnabled" or "TaskbarConnecting")) SetStatus("TaskbarExited");
             });
             host = process;
-            SetStatus("正在连接任务栏…");
+            SetStatus("TaskbarConnecting");
             if (!process.Start()) throw new IOException("无法启动任务栏管理进程");
             process.BeginOutputReadLine(); process.BeginErrorReadLine();
         }
-        catch (Exception ex) { if (current == generation) SetStatus("故障：" + ex.Message); Log(ex.ToString()); }
+        catch (Exception ex) { if (current == generation) SetStatus("TaskbarFailed"); Log(ex.ToString()); }
     }
     private static void Log(string text)
     {

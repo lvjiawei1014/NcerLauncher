@@ -7,7 +7,15 @@ namespace NcerLauncher.Services;
 internal sealed class ActivationServer : IDisposable
 {
     private readonly CancellationTokenSource stop = new();
-    internal static string PipeName => "NcerLauncher.Activation.1." + AppIdentity.Hash(WindowsIdentity.GetCurrent().User!.Value + (MainWindow.InteractionDataDirectory ?? ""));
+    internal static string PipeName =>
+#if MSIX
+        "NcerLauncher.Msix.Activation.1." + AppIdentity.Hash(
+            Windows.ApplicationModel.Package.Current.Id.FamilyName + "|" +
+            System.Diagnostics.Process.GetCurrentProcess().SessionId + "|" +
+            WindowsIdentity.GetCurrent().User!.Value + (MainWindow.InteractionDataDirectory ?? ""));
+#else
+        "NcerLauncher.Activation.1." + AppIdentity.Hash(WindowsIdentity.GetCurrent().User!.Value + (MainWindow.InteractionDataDirectory ?? ""));
+#endif
     public ActivationServer(Action<ActivationRequest, uint?> receive) => _ = RunAsync(receive);
     private async Task RunAsync(Action<ActivationRequest, uint?> receive)
     {
