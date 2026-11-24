@@ -10,6 +10,7 @@ namespace NcerLauncher.Services;
 internal static partial class RecentItems
 {
     private const uint Recent = 0;
+    private const uint Frequent = 1;
     private const uint FastPropertiesOnly = 0x8;
     private static readonly Guid UnknownInterface = new("00000000-0000-0000-c000-000000000046");
     private static uint RecentLimit => Registry.GetValue(
@@ -29,7 +30,8 @@ internal static partial class RecentItems
         string? Arguments = null, string? WorkingDirectory = null, int ShowCommand = 1, string? PackagedAppId = null,
         string? IconLocation = null, string? IconTarget = null, string? LogoUri = null);
 
-    internal sealed record MenuEntries(IReadOnlyList<Destination> Tasks, IReadOnlyList<Destination> Recent);
+    internal sealed record MenuGroup(string? Title, IReadOnlyList<Destination> Items, bool IsHistory);
+    internal sealed record MenuEntries(IReadOnlyList<MenuGroup> Groups);
 
     internal static Task<MenuEntries> GetMenuAsync(AppEntry app) => Sta.Run(() => ReadMenu(app));
 
@@ -80,22 +82,36 @@ internal static partial class RecentItems
 
     private static MenuEntries ReadMenu(AppEntry app)
     {
-        var tasks = new List<Destination>();
-        var recent = new List<Destination>();
         bool includeRecent = !RecentItemsDisabled();
-        if (ResolveAppId(app) is not { } appId) return new(tasks, recent);
+        if (ResolveAppId(app) is not { } appId) return new([]);
 
         uint limit = RecentLimit;
-        uint? automaticCategory = Recent;
-        try { automaticCategory = ReadCustomList(appId, includeRecent, limit, tasks, recent); }
-        catch (Exception ex) when (IsReadFailure(ex)) { }
+        if (string.Equals(appId, AppCatalog.ExplorerAppId, StringComparison.OrdinalIgnoreCase))
+            return ReadExplorerMenu(includeRecent, limit);
 
-        if (includeRecent && recent.Count < limit && automaticCategory is { } category)
+        List<CustomGroup>? custom = null;
+        try { custom = ReadCustomList(appId, includeRecent, limit); }
+        catch (Exception ex) when (IsReadFailure(ex)) { }
+        custom ??= [new(new("最近", [], IsHistory: true), Recent)];
+
+        var groups = new List<MenuGroup>(custom.Count);
+        foreach (var group in custom)
         {
-            try { ReadAutomaticList(appId, category, limit, recent); }
+            if (group.AutomaticCategory is not { } category)
+            {
+                groups.Add(group.Menu);
+                continue;
+            }
+            if (!includeRecent || limit == 0) continue;
+
+            var items = new List<Destination>();
+            try { ReadAutomaticList(appId, category, limit, items); }
             catch (Exception ex) when (IsReadFailure(ex)) { }
+            if (items.Count > 0) groups.Add(group.Menu with { Items = items });
         }
-        return new(tasks, recent);
+
+        // Windows puts tasks below its destination groups.
+        return new(groups.OrderByDescending(group => group.IsHistory).ToArray());
     }
 
     private static void ReadAutomaticList(string appId, uint category, uint limit, List<Destination> items)
@@ -111,7 +127,8 @@ internal static partial class RecentItems
                 array.GetCount(out uint count);
                 for (uint index = 0; index < Math.Min(count, limit) && items.Count < limit; index++)
                 {
-                    if (ReadDestination(array, index) is { } item) AddDistinct(items, item);
+                    if (ReadDestination(array, index, foldersOnly: appId == AppCatalog.ExplorerAppId) is { } item)
+                        AddDistinct(items, item);
                 }
             }
             finally { Marshal.ReleaseComObject(array); }
@@ -135,6 +152,9 @@ internal static partial class RecentItems
 
     private static string? ResolveAppId(AppEntry app)
     {
+        var executable = app.Kind == "File" ? app.Target : app.Location;
+        if (string.Equals(executable, AppCatalog.ExplorerPath, StringComparison.OrdinalIgnoreCase))
+            return AppCatalog.ExplorerAppId;
         if (app.Kind == "Shell" && app.Sources.Any(source => source.Kind == "StoreApp"))
             return app.Target;
         if (app.Kind == "File") return app.RegisteredAppId ?? KnownAppId(Path.GetFileName(app.Target));
@@ -157,7 +177,7 @@ internal static partial class RecentItems
         _ => null
     };
 
-    private static Destination? ReadDestination(IObjectArray array, uint index)
+    private static Destination? ReadDestination(IObjectArray array, uint index, bool foldersOnly = false)
     {
         try
         {
@@ -167,13 +187,30 @@ internal static partial class RecentItems
             if (item is null) return null;
             try
             {
-                if (item is IShellLink link) return ReadLink(link);
+                if (item is IShellLink link)
+                {
+                    if (!foldersOnly) return ReadLink(link);
+                    link.GetIDList(out nint target);
+                    try
+                    {
+                        if (!IsShellFolder(target)) return null;
+                        var destination = ReadLink(link);
+                        return destination is null ? null : destination with
+                        {
+                            Path = null,
+                            ItemIdList = CopyItemIdList(target),
+                            IconTarget = destination.Path
+                        };
+                    }
+                    finally { Marshal.FreeCoTaskMem(target); }
+                }
                 if (item is not IShellItem shellItem) return null;
 
                 shellItem.GetDisplayName(0, out var displayName);
                 Marshal.ThrowExceptionForHR(SHGetIDListFromObject(shellItem, out nint idList));
                 try
                 {
+                    if (foldersOnly && !IsShellFolder(idList)) return null;
                     string? title = NonEmpty(displayName);
                     if (title is null || Uri.TryCreate(title, UriKind.Absolute, out var url) && url.Scheme is "http" or "https")
                         title = ReadShellItemTitle(idList) ?? title;
@@ -188,6 +225,16 @@ internal static partial class RecentItems
             finally { Marshal.ReleaseComObject(item); }
         }
         catch (Exception ex) when (IsReadFailure(ex)) { return null; }
+    }
+
+    private static bool IsShellFolder(nint idList)
+    {
+        const uint pidlAttributesSpecified = 0x8 | 0x800 | 0x20000;
+        const uint folder = 0x20000000;
+        if (idList == 0) return false;
+        var info = new ShellFileInfo { Attributes = folder };
+        return SHGetFileInfoW(idList, 0, ref info, (uint)Marshal.SizeOf<ShellFileInfo>(), pidlAttributesSpecified) != 0
+            && (info.Attributes & folder) != 0;
     }
 
     private static string? ReadShellItemTitle(nint idList)
@@ -206,7 +253,8 @@ internal static partial class RecentItems
     private static string? ShellIconLocation(nint idList)
     {
         const uint pidlAndIconLocation = 0x8 | 0x1000;
-        return SHGetFileInfoW(idList, 0, out var info, (uint)Marshal.SizeOf<ShellFileInfo>(), pidlAndIconLocation) != 0
+        var info = new ShellFileInfo();
+        return SHGetFileInfoW(idList, 0, ref info, (uint)Marshal.SizeOf<ShellFileInfo>(), pidlAndIconLocation) != 0
             && !string.IsNullOrWhiteSpace(info.DisplayName) ? $"{info.DisplayName},{info.IconIndex}" : null;
     }
 
@@ -221,7 +269,7 @@ internal static partial class RecentItems
     }
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
-    private static extern nint SHGetFileInfoW(nint pidl, uint attributes, out ShellFileInfo info, uint size, uint flags);
+    private static extern nint SHGetFileInfoW(nint pidl, uint attributes, ref ShellFileInfo info, uint size, uint flags);
 
     private static Destination? ReadLink(IShellLink link, string? packagedAppId = null)
     {

@@ -325,26 +325,41 @@ public sealed partial class MainWindow : Window
     private MenuFlyout BuildMenu(string id, RecentItems.MenuEntries? entries = null)
     {
         var menu = new MenuFlyout();
-        void Item(string label, Action action) { var item = new MenuFlyoutItem { Text = label }; item.Click += (_, _) => action(); menu.Items.Add(item); }
-        Item("打开", () => ActivateTile(id));
-        Item("重命名", () => Rename(id));
-        Item(VM.State.Pins.ContainsKey(id) ? "取消置顶" : "置顶", () => VM.TogglePin(id));
-        if (VM.Layout.Parent(id) is not null) Item("移回主界面", () => VM.MoveForUser(id, null));
-        Item(VM.State.Hidden.Contains(id) ? "恢复显示" : VM.Folder(id) is null ? "隐藏应用" : "隐藏文件夹", () => VM.SetHidden(id, !VM.State.Hidden.Contains(id)));
+        void Item(string label, IconElement icon, Action action)
+        {
+            var item = new MenuFlyoutItem { Text = label, Icon = icon };
+            item.Click += (_, _) => action();
+            menu.Items.Add(item);
+        }
+        bool pinned = VM.State.Pins.ContainsKey(id);
+        bool hidden = VM.State.Hidden.Contains(id);
+        bool folder = VM.Folder(id) is not null;
+        Item("打开", new SymbolIcon(folder ? Symbol.OpenLocal : Symbol.OpenWith), () => ActivateTile(id));
+        Item("重命名", new SymbolIcon(Symbol.Rename), () => Rename(id));
+        Item(pinned ? "取消置顶" : "置顶", new SymbolIcon(pinned ? Symbol.UnPin : Symbol.Pin), () => VM.TogglePin(id));
+        if (VM.Layout.Parent(id) is not null)
+            Item("移回主界面", new SymbolIcon(Symbol.Home), () => VM.MoveForUser(id, null));
+        Item(hidden ? "恢复显示" : folder ? "隐藏文件夹" : "隐藏应用",
+            hidden ? new SymbolIcon(Symbol.View) : new FontIcon { Glyph = "\uED1A", FontFamily = new FontFamily("Segoe Fluent Icons") },
+            () => VM.SetHidden(id, !VM.State.Hidden.Contains(id)));
         if (VM.Folder(id) is null)
         {
-            if (VM.Find(id)?.Location is { } location) Item("打开文件位置", () => { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe") { Arguments = "/select,\"" + location + "\"", UseShellExecute = true }); } catch (Exception ex) { VM.Report(ex.Message); } });
+            if (VM.Find(id)?.Location is { } location) Item("打开文件位置", new SymbolIcon(Symbol.OpenLocal), () => { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe") { Arguments = "/select,\"" + location + "\"", UseShellExecute = true }); } catch (Exception ex) { VM.Report(ex.Message); } });
         }
         if (entries is not null && VM.Find(id) is { } app)
         {
-            AddGroup(entries.Recent, true);
-            AddGroup(entries.Tasks, false);
-
-            void AddGroup(IReadOnlyList<RecentItems.Destination> destinations, bool recent)
+            foreach (var group in entries.Groups)
             {
-                if (destinations.Count == 0) return;
+                if (group.Items.Count == 0) continue;
                 menu.Items.Add(new MenuFlyoutSeparator());
-                foreach (var destination in destinations) menu.Items.Add(CreateJumpItem(app, destination, recent));
+                if (group.Title is { } heading)
+                {
+                    var label = new MenuFlyoutItem { Text = CompactJumpTitle(heading), IsEnabled = false, MaxWidth = 320 };
+                    ToolTipService.SetToolTip(label, heading);
+                    menu.Items.Add(label);
+                }
+                foreach (var destination in group.Items)
+                    menu.Items.Add(CreateJumpItem(app, destination, group.IsHistory));
             }
         }
         StyleMenu(menu);
@@ -355,12 +370,12 @@ public sealed partial class MainWindow : Window
         var menu = new MenuFlyout();
         if (parent is null)
         {
-            var create = new MenuFlyoutItem { Text = "新建文件夹…" };
+            var create = new MenuFlyoutItem { Text = "新建文件夹…", Icon = new SymbolIcon(Symbol.NewFolder) };
             create.Click += async (_, _) => await CreateFolderAsync();
             menu.Items.Add(create);
         }
 
-        var sorting = new MenuFlyoutSubItem { Text = "排序方式" };
+        var sorting = new MenuFlyoutSubItem { Text = "排序方式", Icon = new SymbolIcon(Symbol.Sort) };
         foreach (bool smart in new[] { true, false })
         {
             var item = new RadioMenuFlyoutItem

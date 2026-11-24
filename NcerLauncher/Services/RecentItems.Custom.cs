@@ -12,57 +12,80 @@ internal static partial class RecentItems
     private const int TasksCategory = 2;
     private const uint CategoryFooter = 0xbabffbab;
 
-    private static uint? ReadCustomList(string appId, bool includeRecent, uint limit,
-        List<Destination> tasks, List<Destination> recent)
+    private sealed record CustomGroup(MenuGroup Menu, uint? AutomaticCategory = null);
+
+    private static List<CustomGroup>? ReadCustomList(string appId, bool includeRecent, uint limit)
     {
         var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "Microsoft", "Windows", "Recent", "CustomDestinations", CustomListName(appId));
-        if (!File.Exists(path)) return Recent;
+        if (!File.Exists(path)) return null;
         using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         long size = file.Length;
-        if (size is < 12 or > MaximumCustomFileSize) return Recent;
+        if (size is < 12 or > MaximumCustomFileSize) return null;
         var bytes = new byte[(int)size];
         file.ReadExactly(bytes);
         using var reader = new BinaryReader(new MemoryStream(bytes, writable: false));
-        if (reader.ReadInt32() != 2) return Recent;
+        if (reader.ReadInt32() != 2) return null;
         int categoryCount = reader.ReadInt32();
-        if (categoryCount is < 0 or > 128) return Recent;
+        if (categoryCount is < 0 or > 128) return null;
         reader.ReadInt32();
 
         // Finish validating the container before surfacing its commands.
-        var customTasks = new List<Destination>();
-        var customRecent = new List<Destination>();
-        uint? automaticCategory = null;
+        var groups = new List<CustomGroup>();
         string? packagedAppId = appId.Contains('!') ? appId : null;
         for (int categoryIndex = 0; categoryIndex < categoryCount; categoryIndex++)
         {
             int category = reader.ReadInt32();
-            if (category == CustomCategory) Skip(reader, reader.ReadUInt16() * 2);
-            else if (category is not (KnownCategory or TasksCategory)) return Recent;
+            string? heading = null;
+            if (category == CustomCategory)
+            {
+                int length = reader.ReadUInt16() * 2;
+                var title = reader.ReadBytes(length);
+                if (title.Length != length) return null;
+                heading = ResolveGroupTitle(Encoding.Unicode.GetString(title));
+            }
+            else if (category is not (KnownCategory or TasksCategory)) return null;
 
             int value = reader.ReadInt32();
-            if (category == KnownCategory) automaticCategory = value switch { 1 => 1u, 2 => Recent, _ => null };
+            if (category == KnownCategory)
+            {
+                if (value is 1 or 2)
+                {
+                    uint list = value == 1 ? Frequent : Recent;
+                    groups.Add(new(new(list == Frequent ? "常用" : "最近", [], IsHistory: true), list));
+                }
+            }
             else
             {
-                if (value is < 0 or > 512) return Recent;
-                var destinations = category == TasksCategory ? customTasks : customRecent;
+                if (value is < 0 or > 512) return null;
+                bool isHistory = category != TasksCategory;
+                var items = new List<Destination>();
                 for (int entryIndex = 0; entryIndex < value; entryIndex++)
                 {
-                    if (new Guid(reader.ReadBytes(16)) != ShellLinkClass) return Recent;
+                    if (new Guid(reader.ReadBytes(16)) != ShellLinkClass) return null;
                     int start = (int)reader.BaseStream.Position;
                     SkipShellLink(reader);
                     int length = (int)reader.BaseStream.Position - start;
-                    if ((category == TasksCategory || includeRecent && destinations.Count < limit) &&
+                    if ((!isHistory || includeRecent && items.Count < limit) &&
                         ReadCustomLink(bytes.AsSpan(start, length).ToArray(), packagedAppId) is { } entry)
-                        AddDistinct(destinations, entry);
+                        AddDistinct(items, entry);
                 }
+                if (items.Count > 0) groups.Add(new(new(isHistory ? heading : "任务", items, isHistory)));
             }
-            if (reader.ReadUInt32() != CategoryFooter) return Recent;
+            if (reader.ReadUInt32() != CategoryFooter) return null;
         }
-        if (reader.BaseStream.Position != reader.BaseStream.Length) return Recent;
-        tasks.AddRange(customTasks);
-        recent.AddRange(customRecent);
-        return categoryCount == 1 && customTasks.Count > 0 ? Recent : automaticCategory;
+        if (reader.BaseStream.Position != reader.BaseStream.Length) return null;
+        if (categoryCount == 1 && groups is [{ Menu.IsHistory: false }])
+            groups.Insert(0, new(new("最近", [], IsHistory: true), Recent));
+        return groups;
+    }
+
+    private static string? ResolveGroupTitle(string value)
+    {
+        string? title = NonEmpty(value.TrimEnd('\0').Trim());
+        if (title?.StartsWith('@') != true) return title;
+        var buffer = new StringBuilder(1024);
+        return SHLoadIndirectString(title, buffer, buffer.Capacity, 0) == 0 ? NonEmpty(buffer.ToString()) : null;
     }
 
     // Shell Link sections and flags follow MS-SHLLINK. Parse only the framing;

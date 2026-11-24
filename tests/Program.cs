@@ -120,6 +120,9 @@ if (args.Contains("--integration"))
     AppCatalog.AddSystemEntries(existingCatalog);
     Check(existingCatalog.Count == 3 && existingCatalog[explorerId].Target == existingExplorer.Target &&
         existingCatalog[explorerId].PreferredSource == startMenuSource, "An existing Explorer shortcut keeps its ID, launch target and source layout");
+    Check(cached.Single(a => a.Id == explorerId).RegisteredAppId == AppCatalog.ExplorerAppId &&
+        existingCatalog[explorerId].RegisteredAppId == AppCatalog.ExplorerAppId,
+        "Explorer retains the Windows Jump List ID in cached and merged catalog entries");
     Check((await AppCatalog.DescribeManualAsync(explorerPath)).Id == explorerId, "Manually added Explorer shares the system entry's identity");
     try
     {

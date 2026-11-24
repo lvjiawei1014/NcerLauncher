@@ -49,7 +49,7 @@ internal static class Native
     [StructLayout(LayoutKind.Sequential)] private struct DwmBlurBehind { public uint Flags; public int Enabled; public nint Region; public int TransitionOnMaximized; }
     [DllImport("dwmapi.dll")] private static extern int DwmEnableBlurBehindWindow(nint hwnd, in DwmBlurBehind options);
     [DllImport("gdi32.dll")] private static extern nint CreateRectRgn(int left, int top, int right, int bottom);
-    [DllImport("gdi32.dll")] private static extern int DeleteObject(nint handle);
+    [DllImport("gdi32.dll")] internal static extern int DeleteObject(nint handle);
     [DllImport("gdi32.dll")] private static extern nint GetStockObject(int index);
     [DllImport("user32.dll")] private static extern int FillRect(nint dc, in RECT rect, nint brush);
     [DllImport("user32.dll")] internal static extern int GetClientRect(nint hwnd, out RECT rect);
@@ -150,7 +150,7 @@ internal static class Native
     }
 }
 
-public sealed class ShellIntegration : IDisposable
+public sealed partial class ShellIntegration : IDisposable
 {
     public static readonly uint WakeMessage = Native.RegisterWindowMessage("NcerLauncher.Wake.1");
     private readonly uint taskbarCreated = Native.RegisterWindowMessage("TaskbarCreated");
@@ -211,15 +211,32 @@ public sealed class ShellIntegration : IDisposable
             {
                 Native.GetCursorPos(out var pt); Native.SetForegroundWindow(hwnd);
                 var menu = Native.CreatePopupMenu();
-                Native.AppendMenu(menu, 0, 1, "打开启动台"); Native.AppendMenu(menu, 0, 2, "设置"); Native.AppendMenu(menu, 0, 3, "刷新应用"); Native.AppendMenu(menu, 0, 4, "退出");
-                int command = Native.TrackPopupMenu(menu, 0x100 | 0x2, pt.X, pt.Y, 0, hwnd, 0);
-                Native.DestroyMenu(menu);
+                if (menu == 0) return 0;
+                var icons = new List<nint>();
+                int command;
+                try
+                {
+                    Native.AppendMenu(menu, 0, 1, "打开启动台");
+                    Native.AppendMenu(menu, 0, 2, "设置");
+                    Native.AppendMenu(menu, 0, 3, "刷新应用");
+                    Native.AppendMenu(menu, 0, 4, "退出");
+                    try { AddTrayMenuIcons(menu, icons); }
+                    catch (Exception ex) when (ex is ExternalException or ArgumentException) { }
+                    command = Native.TrackPopupMenu(menu, 0x100 | 0x2, pt.X, pt.Y, 0, hwnd, 0);
+                }
+                finally
+                {
+                    Native.DestroyMenu(menu);
+                    foreach (var icon in icons) Native.DeleteObject(icon);
+                }
                 if (command == 1) Open?.Invoke(); if (command == 2) Settings?.Invoke(); if (command == 3) Refresh?.Invoke(); if (command == 4) Exit?.Invoke();
             }
             return 0;
         }
         return Native.DefSubclassProc(h, msg, w, l);
     }
+    partial void AddTrayMenuIcons(nint menu, List<nint> icons);
+
     public void Dispose() { Native.UnregisterHotKey(hwnd, 1); Native.Shell_NotifyIcon(2, ref tray); Native.RemoveWindowSubclass(hwnd, callback, 1); Native.DestroyIcon(tray.Icon); }
 }
 

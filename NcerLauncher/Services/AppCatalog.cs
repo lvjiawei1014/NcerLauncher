@@ -6,7 +6,8 @@ namespace NcerLauncher.Services;
 
 public sealed class AppCatalog : IAppCatalog, IAppLauncher
 {
-    private static string ExplorerPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+    internal const string ExplorerAppId = "Microsoft.Windows.Explorer";
+    internal static string ExplorerPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
 
     internal static bool IsDiscovered(AppEntry app) =>
         app.Sources.Any(s => s.Kind is "UserStartMenu" or "CommonStartMenu" or "StoreApp" or AppEntry.SystemSourceKind);
@@ -58,6 +59,7 @@ public sealed class AppCatalog : IAppCatalog, IAppLauncher
             ?? new AppEntry(explorerId, "文件资源管理器", explorerPath, "File", explorerPath);
         result[explorerId] = explorer with
         {
+            RegisteredAppId = ExplorerAppId,
             Sources = [.. explorer.Sources, new(AppEntry.SystemSourceKind, explorerPath, [])],
             SearchKeywords = ["文件资源管理器", "File Explorer"]
         };

@@ -210,11 +210,12 @@ public sealed partial class MainWindow
                 browserMenu.Hide();
                 await Task.Delay(150);
                 var recent = new Services.RecentItems.Destination(new string('项', 48), null, null);
-                browserMenu = BuildMenu(browser.Id, new([new("测试任务", null, null)], [recent]));
+                browserMenu = BuildMenu(browser.Id, new([new("最近工作区", [recent], true), new("任务", [new("测试任务", null, null)], false)]));
                 var entry = browserMenu.Items.OfType<MenuFlyoutItem>().Single(item => Equals(ToolTipService.GetToolTip(item), recent.Title));
                 var beforeOpening = browserMenu.Items.ToArray();
                 browserMenu.Opening += (_, _) => checks["JumpGroupsReadyAtOpening"] =
-                    browserMenu.Items.OfType<MenuFlyoutSeparator>().Count() == 2 && browserMenu.Items.SequenceEqual(beforeOpening);
+                    browserMenu.Items.OfType<MenuFlyoutItem>().Where(item => !item.IsEnabled).Select(item => item.Text)
+                        .SequenceEqual(["最近工作区", "任务"]) && browserMenu.Items.SequenceEqual(beforeOpening);
                 browserMenu.ShowAt(Root);
                 await Task.Delay(350);
                 checks["JumpMenuStructureStableWhileOpening"] = browserMenu.Items.SequenceEqual(beforeOpening);
@@ -227,6 +228,19 @@ public sealed partial class MainWindow
                     && CompactJumpTitle(new string('项', 80)) == new string('项', 16) + "…";
                 browserMenu.Hide();
                 await Task.Delay(150);
+
+                var explorerEntries = new Services.RecentItems.MenuEntries([
+                    new("已固定", [new("固定目录", null, null)], false),
+                    new("常用", [new("常用目录", null, null)], true)
+                ]);
+                browserMenu = BuildMenu(browser.Id, explorerEntries);
+                var explorerRows = browserMenu.Items.SkipWhile(item => item is not MenuFlyoutSeparator)
+                    .OfType<MenuFlyoutItem>().Select(item => item.Text);
+                checks["ExplorerFolderGroupsAreFlatAndOrdered"] =
+                    explorerRows.SequenceEqual(["已固定", "固定目录", "常用", "常用目录"]);
+                var pinnedOnly = BuildMenu(browser.Id, explorerEntries with { Groups = [explorerEntries.Groups[0], explorerEntries.Groups[1] with { Items = [] }] });
+                checks["ExplorerEmptyGroupsAreOmitted"] = pinnedOnly.Items.OfType<MenuFlyoutSeparator>().Count() == 1
+                    && !pinnedOnly.Items.OfType<MenuFlyoutItem>().Any(item => item.Text == "常用");
 
                 browserMenu = BuildMenu(browser.Id);
                 browserMenu.ShowAt(Root);
