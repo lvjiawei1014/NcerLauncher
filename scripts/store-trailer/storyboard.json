@@ -1,0 +1,48 @@
+{
+  "fps": 30,
+  "posterSecond": 2.5,
+  "scenes": [
+    {
+      "shot": "open",
+      "seconds": 3,
+      "zh-CN": "呼出启动台",
+      "en-US": "Open the launcher",
+      "keys": [
+        "Alt",
+        "Space"
+      ]
+    },
+    {
+      "shot": "search",
+      "seconds": 7,
+      "zh-CN": "输入首字母，回车打开",
+      "en-US": "Type a name and press Enter"
+    },
+    {
+      "shot": "folder",
+      "seconds": 9,
+      "zh-CN": "拖到一起，创建文件夹",
+      "en-US": "Drag apps together to group them"
+    },
+    {
+      "shot": "display",
+      "seconds": 7,
+      "zh-CN": "从窗口切换到全屏",
+      "en-US": "Switch from windowed to full screen"
+    },
+    {
+      "shot": "appearance",
+      "seconds": 10
+    },
+    {
+      "shot": "brand",
+      "seconds": 4,
+      "zh-CN": "Windows 11 应用启动器",
+      "en-US": "An app launcher for Windows 11"
+    }
+  ],
+  "titles": {
+    "zh-CN": "NcerLauncher · Windows 11 应用启动器",
+    "en-US": "NcerLauncher · An app launcher for Windows 11"
+  }
+}

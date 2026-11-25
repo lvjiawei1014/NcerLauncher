@@ -89,6 +89,7 @@ public sealed partial class MainWindow : Window
         {
             loaded = true; ApplyAppearance(); CenterSearchContent(); Render(); rootReady.TrySetResult();
             if (InteractionDataDirectory is null) await VM.RefreshAsync();
+            StartStoreTrailerCapture();
             await RunReopenBenchmarkAsync();
             await RunFolderBenchmarkAsync();
             await RunInteractionValidationAsync();
@@ -113,6 +114,7 @@ public sealed partial class MainWindow : Window
         if (!ok) VM.Report(T("HotkeyInUse"));
         return ok;
     }
+    partial void StartStoreTrailerCapture();
     private void PositionWindow()
     {
         Native.GetCursorPos(out var point);

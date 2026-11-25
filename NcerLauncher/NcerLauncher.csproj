@@ -26,6 +26,9 @@
     <AppxManifest Include="$(DistributionManifest)" Condition="'$(DistributionManifest)' != ''" />
     <Compile Remove="Services\TaskbarEntryService.cs;SettingsWindow.Taskbar.cs;MainWindow.Taskbar.Validation.cs" />
   </ItemGroup>
+  <ItemGroup Condition="'$(StoreTrailer)' == 'true' And '$(Distribution)' == 'Exe'">
+    <Compile Include="..\scripts\store-trailer\TrailerCapture.cs" />
+  </ItemGroup>
   <ItemGroup>
     <Content Include="Assets\**" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.4654" />
