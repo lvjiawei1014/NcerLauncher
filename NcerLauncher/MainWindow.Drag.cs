@@ -49,34 +49,40 @@ public sealed partial class MainWindow
     private bool Pinned(string id) => VM.State.Pins.ContainsKey(id);
     private string TileSignature(string id) => $"{WindowedMode}|{VM.Name(id)}|{VM.State.IconSize}|{VM.State.NameFontSize}|{VM.State.ShowIconBackground}|{Pinned(id)}|{Searching}|{Root.ActualTheme}|{VM.Find(id)?.IconKey}|{VM.Layout.Parent(id)}|{string.Join(',', VM.Folder(id) is null ? [] : VM.OrderedChildren(id).Take(9))}";
 
+    private Dictionary<string, Button> folderTiles = [];
+
     // FLIP only the affected tiles. Composition samples an interrupted animation's
     // current value before adding the layout delta; no reset to an old endpoint.
-    private void ReconcileTiles(Grid grid, IReadOnlyList<string> ids, int count, bool inFolder, bool animate)
+    private void ReconcileTiles(Grid grid, IReadOnlyList<string> ids, int count, bool inFolder, bool animate, int firstSlot = 0)
     {
         var existing = grid.Children.OfType<Button>().ToDictionary(b => (string)b.Tag);
-        var oldSlots = existing.ToDictionary(pair => pair.Key, pair => new Vector3(
+        var oldSlots = animate ? existing.ToDictionary(pair => pair.Key, pair => new Vector3(
             (float)(Grid.GetColumn(pair.Value) * grid.ActualWidth / Math.Max(1, grid.ColumnDefinitions.Count)),
-            (float)(Grid.GetRow(pair.Value) * (inFolder ? FolderRowHeight : MainRowHeight)), 0));
-        foreach (var tile in existing.Values.Where(b => !ids.Contains((string)b.Tag)).ToArray())
-        { grid.Children.Remove(tile); tileSignatures.Remove(tile); }
+            (float)(Grid.GetRow(pair.Value) * (inFolder ? FolderRowHeight : MainRowHeight)), 0)) : null;
+        var liveIds = ids.ToHashSet();
+        foreach (var tile in existing.Values.Where(b => !liveIds.Contains((string)b.Tag)).ToArray())
+        { grid.Children.Remove(tile); tileSignatures.Remove(tile); existing.Remove((string)tile.Tag); }
         for (int i = 0; i < ids.Count; i++)
         {
             string id = ids[i], signature = TileSignature(id);
             if (!existing.TryGetValue(id, out var tile) || (tileSignatures.GetValueOrDefault(tile) != signature && !(id == folderId && folderMotionRunning)))
             {
                 if (tile is not null) { grid.Children.Remove(tile); tileSignatures.Remove(tile); }
-                tile = CreateTile(id, inFolder); grid.Children.Add(tile); tileSignatures[tile] = signature;
+                if (inFolder && folderSample is { } sample) sample.NewTiles++;
+                tile = CreateTile(id, inFolder); existing[id] = tile; grid.Children.Add(tile); tileSignatures[tile] = signature;
             }
-            Grid.SetColumn(tile, i % count); Grid.SetRow(tile, i / count);
-            tile.TabIndex = i;
+            int slot = firstSlot + i;
+            Grid.SetColumn(tile, slot % count); Grid.SetRow(tile, slot / count);
+            tile.TabIndex = slot;
             tile.Opacity = id == dragId ? 0 : 1;
-            if (animate && oldSlots.TryGetValue(id, out var old))
+            if (oldSlots is not null && oldSlots.TryGetValue(id, out var old))
             {
-                var next = new Vector3((float)(i % count * grid.ActualWidth / count), (float)(i / count * (inFolder ? FolderRowHeight : MainRowHeight)), 0);
+                var next = new Vector3((float)(slot % count * grid.ActualWidth / count), (float)(slot / count * (inFolder ? FolderRowHeight : MainRowHeight)), 0);
                 if (old != next) MoveVisual(tile, Vector3.Zero, 200, old - next);
             }
             else if (!animate) ResetTileMotion(tile);
         }
+        if (inFolder) folderTiles = existing;
     }
     private double MainRowHeight => Math.Max(MinimumTileHeight, Math.Min((Root.ActualHeight - LayoutChromeHeight) / Math.Max(1, rows), WindowedMode ? MinimumTileHeight : 200));
     private void ResetTileMotion(UIElement tile)
@@ -220,7 +226,7 @@ public sealed partial class MainWindow
     {
         if (dragPreview is not { } preview) return;
         bool inside = preview.Parent is not null;
-        if (inside) ReconcileTiles(FolderGrid, preview.Order, FolderGrid.ColumnDefinitions.Count, true, true);
+        if (inside) RenderFolderRows(preview.Order, FolderScroll.VerticalOffset, animate: true, force: true);
         else
         {
             ReconcileTiles(AppGrid, preview.Order.Skip(page * columns * rows).Take(columns * rows).ToList(), columns, false, true);

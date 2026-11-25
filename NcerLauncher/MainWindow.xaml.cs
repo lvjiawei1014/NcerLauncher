@@ -90,6 +90,7 @@ public sealed partial class MainWindow : Window
             loaded = true; ApplyAppearance(); CenterSearchContent(); Render(); rootReady.TrySetResult();
             if (InteractionDataDirectory is null) await VM.RefreshAsync();
             await RunReopenBenchmarkAsync();
+            await RunFolderBenchmarkAsync();
             await RunInteractionValidationAsync();
 #if !MSIX
             await RunTaskbarValidationAsync();
@@ -441,19 +442,50 @@ public sealed partial class MainWindow : Window
         catch (Exception ex) { VM.Report(TextError("AddFailed", ex)); }
         finally { filePickerOpen = false; }
     }
-    private void RenderFolder()
+    private void RenderFolder(IReadOnlyList<string>? children = null, bool opening = false)
     {
         SizeFolderPanel();
         if (folderId is null || VM.Folder(folderId) is not { } folder) { CloseFolder(); return; }
         FolderTitleText.Text = folder.Name;
         FolderPanel.ContextFlyout = BuildDirectoryMenu(folder.Id);
         if (!editingFolderTitle) FolderTitle.Text = folder.Name;
-        FolderGrid.ColumnDefinitions.Clear(); FolderGrid.RowDefinitions.Clear();
         int folderColumns = Math.Clamp((int)((FolderPanel.Width - 56) / 140), 2, 4);
-        for (int i = 0; i < folderColumns; i++) FolderGrid.ColumnDefinitions.Add(new());
-        var children = VM.OrderedChildren(folder.Id);
-        for (int i = 0; i < (children.Count + folderColumns - 1) / folderColumns; i++) FolderGrid.RowDefinitions.Add(new() { Height = new GridLength(FolderRowHeight) });
-        ReconcileTiles(FolderGrid, children, folderColumns, true, animateReflow);
+        while (FolderGrid.ColumnDefinitions.Count < folderColumns) FolderGrid.ColumnDefinitions.Add(new());
+        while (FolderGrid.ColumnDefinitions.Count > folderColumns) FolderGrid.ColumnDefinitions.RemoveAt(FolderGrid.ColumnDefinitions.Count - 1);
+        children ??= VM.OrderedChildren(folder.Id);
+        int rowCount = (children.Count + folderColumns - 1) / folderColumns;
+        var height = new GridLength(FolderRowHeight);
+        while (FolderGrid.RowDefinitions.Count > rowCount) FolderGrid.RowDefinitions.RemoveAt(FolderGrid.RowDefinitions.Count - 1);
+        while (FolderGrid.RowDefinitions.Count < rowCount) FolderGrid.RowDefinitions.Add(new() { Height = height });
+        if (rowCount > 0 && FolderGrid.RowDefinitions[0].Height != height)
+            foreach (var row in FolderGrid.RowDefinitions) row.Height = height;
+        folderOrder = children;
+        RenderFolderRows(children, opening ? 0 : FolderScroll.VerticalOffset, animateReflow, force: true);
+    }
+
+    private IReadOnlyList<string> folderOrder = [];
+    private (int Start, int End) folderRange;
+
+    private void FolderScroll_ViewChanged(object sender, ScrollViewerViewChangedEventArgs e) => RefreshVisibleFolderRows();
+
+    private void RefreshVisibleFolderRows()
+    {
+        if (folderPhase != FolderPhase.Open) return;
+        var order = dragPreview is { } preview && preview.Parent == folderId ? preview.Order : folderOrder;
+        RenderFolderRows(order, FolderScroll.VerticalOffset, animate: false);
+    }
+
+    private void RenderFolderRows(IReadOnlyList<string> order, double offset, bool animate, bool force = false)
+    {
+        int cols = FolderGrid.ColumnDefinitions.Count;
+        double rowHeight = FolderRowHeight;
+        double viewport = FolderScroll.ViewportHeight > 0 ? FolderScroll.ViewportHeight : 3 * rowHeight;
+        int start = Math.Min(order.Count, Math.Max(0, (int)Math.Floor(offset / rowHeight) - 1) * cols);
+        int end = Math.Min(order.Count, ((int)Math.Ceiling((offset + viewport) / rowHeight) + 1) * cols);
+        if (!force && folderRange == (start, end)) return;
+        folderRange = (start, end);
+        var visible = start == 0 && end == order.Count ? order : order.Skip(start).Take(end - start).ToArray();
+        ReconcileTiles(FolderGrid, visible, cols, true, animate, start);
     }
     private void CommitFolderTitle() => EndFolderTitleEdit(true);
     private void ChangePage(int delta) { if (Searching) return; int old = page; page = Math.Clamp(page + delta, 0, Math.Max(0, (VM.VisibleOrder.Count() - 1) / (columns * rows))); if (page != old) { selection = 0; Render(); Animate(AppGrid, 220, true, true); } }

@@ -90,7 +90,7 @@ public sealed partial class MainWindow
             checks["FolderOpens"] = folderPhase == FolderPhase.Open && folderId == folder;
             var bounds = ElementBounds(FolderPanel);
             checks["FolderCentered"] = Math.Abs(bounds.X + bounds.Width / 2 - Root.ActualWidth / 2) < 2;
-            checks["FolderContentRestored"] = folderHiddenIcons.Count == 0 && FolderMotionLayer.Children.Count == 0 && FolderContent.IsHitTestVisible;
+            checks["FolderContentRestored"] = folderMovingIcons.Count == 0 && FolderMotionLayer.Children.Count == 0 && FolderContent.IsHitTestVisible;
             CloseFolder();
             checks["FolderSourceVisibleDuringClosing"] = AppGrid.Children.OfType<Button>().First(b => (string)b.Tag == folder).Opacity == 1;
             await folderCloseCompletion.Task.WaitAsync(TimeSpan.FromSeconds(4));
@@ -122,6 +122,32 @@ public sealed partial class MainWindow
             checks["CancelRestoresFolder"] = folderId == folder && folderPhase == FolderPhase.Open && snapshot == JsonSerializer.Serialize(VM.State);
             checks["CancelRestoresInteriorPreviewOrder"] = FolderGrid.Children.OfType<Button>().OrderBy(Grid.GetRow).ThenBy(Grid.GetColumn).Select(b => (string)b.Tag).SequenceEqual(VM.OrderedChildren(folder));
             ResetFolder();
+
+            foreach (var extra in main.Take(40)) VM.Layout.MoveInto(extra, folder);
+            OpenFolder(folder);
+            FinishFolderForResize();
+            checks["ResizeRestoresTravelingIcons"] = folderPhase == FolderPhase.Open && folderMovingIcons.Count == 0 &&
+                folderTiles.Values.All(tile => ((Grid)TileIcon(tile)).Children.FirstOrDefault() is Controls.AppIcon);
+            var largeOrder = VM.OrderedChildren(folder);
+            FolderScroll.ChangeView(null, FolderScroll.ScrollableHeight, null, true);
+            for (int i = 0; i < 100 && !folderTiles.ContainsKey(largeOrder[^1]); i++) await Task.Delay(20);
+            Root.UpdateLayout();
+            var last = folderTiles[largeOrder[^1]];
+            var preceding = folderTiles[largeOrder[^2]];
+            var from = ElementBounds(TileIcon(last));
+            var to = ElementBounds(TileIcon(preceding));
+            pressedTile = last;
+            pressPoint = pointerPoint = new(from.X + from.Width / 2, from.Y + from.Height / 2);
+            StartDrag();
+            pointerPoint = new(to.X + to.Width * .25, to.Y + to.Height / 2);
+            UpdateDrag(true);
+            checks["ScrolledDragUsesLogicalSlot"] = folderTiles.Count < largeOrder.Count &&
+                dragPreview!.Order[^2] == largeOrder[^1] && last.TabIndex == largeOrder.Count - 2;
+            EndDrag(false);
+            CloseFolder();
+            FinishFolderForResize();
+            checks["ResizeDuringCloseCleansMotion"] = folderPhase == FolderPhase.Closed && folderMovingIcons.Count == 0;
+            RestoreInteractionSnapshot(snapshot);
 
             OpenFolder(folder); await folderOpenCompletion.Task;
             child = FolderGrid.Children.OfType<Button>().First();

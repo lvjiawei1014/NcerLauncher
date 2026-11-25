@@ -13,7 +13,7 @@ public sealed partial class MainWindow
     private FolderPhase folderPhase;
     private bool folderMotionRunning => folderPhase is FolderPhase.Opening or FolderPhase.Closing;
     private CompositionPropertySet? folderMotion;
-    private readonly List<UIElement> folderHiddenIcons = [];
+    private readonly List<(Grid Host, UIElement Icon)> folderMovingIcons = [];
     private Button? folderSourceTile;
     private bool FolderAnimationsEnabled => ui.AnimationsEnabled && !accessibility.HighContrast && !interactionReducedMotion;
     private TaskCompletionSource<bool> folderCloseCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -27,16 +27,19 @@ public sealed partial class MainWindow
         if (folderId == id && folderPhase == FolderPhase.Closing && folderMotion is not null)
         { StartFolderMotion(true); return; }
         bool keepShell = folderPhase == FolderPhase.Open;
-        ResetFolder();
+        if (folderPhase != FolderPhase.Closed) ResetFolder();
         folderId = id;
         // Prepare hidden, at final layout size. No dispatcher gap with an untransformed panel.
         FolderPanel.Opacity = 0;
         FolderOverlay.Visibility = Visibility.Visible;
-        RenderFolder(); FolderScroll.ChangeView(null, 0, null, true); Root.UpdateLayout();
+        var ordered = VM.OrderedChildren(id);
+        RenderFolder(ordered, opening: true);
+        folderSample?.GridReady();
+        FolderScroll.ChangeView(null, 0, null, true); UpdateFolderLayout();
         folderOpenCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously);
         if (keepShell || !FolderAnimationsEnabled)
-        { FolderPanel.Opacity = 1; folderPhase = FolderPhase.Open; SetFolderBackdropProgress(1); folderOpenCompletion.TrySetResult(true); FolderTitleDisplay.Focus(FocusState.Programmatic); return; }
-        PrepareFolderMotion(id, 0);
+        { FolderPanel.Opacity = 1; folderPhase = FolderPhase.Open; RefreshVisibleFolderRows(); SetFolderBackdropProgress(1); folderOpenCompletion.TrySetResult(true); FolderTitleDisplay.Focus(FocusState.Programmatic); return; }
+        PrepareFolderMotion(id, 0, ordered);
         ++folderPopupAnimationCount;
         StartFolderMotion(true);
     }
@@ -46,18 +49,20 @@ public sealed partial class MainWindow
         CommitFolderTitle();
         if (!FolderAnimationsEnabled) { ResetFolder(); return; }
         if (folderId is null) { ResetFolder(); return; }
-        if (folderMotion is null) PrepareFolderMotion(folderId, 1);
+        if (folderMotion is null)
+        {
+            UpdateFolderLayout();
+            PrepareFolderMotion(folderId, 1, VM.OrderedChildren(folderId));
+        }
         StartFolderMotion(false);
     }
-    private void PrepareFolderMotion(string id, float progress)
+    private void PrepareFolderMotion(string id, float progress, IReadOnlyList<string> ordered)
     {
-        Root.UpdateLayout();
         var panel = ElementCompositionPreview.GetElementVisual(FolderPanel);
         var compositor = panel.Compositor;
         folderMotion = compositor.CreatePropertySet(); folderMotion.InsertScalar("Progress", progress);
         BindFolderBackdrop();
         Rect end = ElementBounds(FolderPanel);
-        var destinations = FolderGrid.Children.OfType<Button>().ToDictionary(b => (string)b.Tag, b => (Host: TileIcon(b), Bounds: ElementBounds(TileIcon(b))));
         Rect viewport = ElementBounds(FolderScroll);
         folderSourceTile = AppGrid.Children.OfType<Button>().FirstOrDefault(b => (string)b.Tag == id);
         Rect start = folderSourceTile is null ? new Rect(end.X + end.Width / 2, end.Y + end.Height / 2, end.Width * .94, end.Height * .94) : ElementBounds(TileIcon(folderSourceTile));
@@ -85,16 +90,19 @@ public sealed partial class MainWindow
         FolderMotionLayer.Children.Clear();
         if (anchored)
         {
-            var ordered = VM.OrderedChildren(id).Take(9).ToArray();
-            for (int i = 0; i < ordered.Length; i++)
+            for (int i = 0; i < Math.Min(9, ordered.Count); i++)
             {
                 if (ordered[i] == dragId) continue;
-                if (!destinations.TryGetValue(ordered[i], out var entry)) continue;
-                var host = entry.Host; Rect destination = entry.Bounds;
+                if (!folderTiles.TryGetValue(ordered[i], out var tile)) continue;
+                var host = (Grid)TileIcon(tile);
+                Rect destination = ElementBounds(host);
+                if (folderSample is { } sample) sample.Bounds++;
                 if (destination.Top < viewport.Top || destination.Bottom > viewport.Bottom) continue;
                 double mini = (start.Width * .76 - 4) / 3;
                 var origin = new Vector3((float)(start.X + start.Width * .12 + i % 3 * (mini + 2)), (float)(start.Y + start.Height * .12 + i / 3 * (mini + 2)), 0);
-                var icon = CreateIcon(ordered[i], VM.State.IconSize);
+                // The host keeps its fixed layout slot while the loaded artwork travels.
+                var icon = host.Children[0];
+                host.Children.RemoveAt(0);
                 FolderMotionLayer.Children.Add(icon);
                 ElementCompositionPreview.SetIsTranslationEnabled(icon, true);
                 var visual = ElementCompositionPreview.GetElementVisual(icon);
@@ -105,7 +113,7 @@ public sealed partial class MainWindow
                 var scale = compositor.CreateExpressionAnimation("Vector3(Lerp(small,1,m.Progress),Lerp(small,1,m.Progress),1)");
                 scale.SetReferenceParameter("m", folderMotion); scale.SetScalarParameter("small", (float)(mini / VM.State.IconSize));
                 visual.StartAnimation("Scale", scale); scale.Dispose();
-                host.Opacity = 0; folderHiddenIcons.Add(host);
+                host.Opacity = 0; folderMovingIcons.Add((host, icon));
             }
             // The source stays visible throughout: it remains the spatial anchor
             // behind the expanding shell, rather than disappearing and reappearing.
@@ -135,6 +143,7 @@ public sealed partial class MainWindow
             if (opening)
             {
                 ReleaseFolderMotion(true); folderPhase = FolderPhase.Open;
+                RefreshVisibleFolderRows();
                 folderOpenCompletion.TrySetResult(true);
                 FolderTitleDisplay.Focus(FocusState.Programmatic);
             }
@@ -157,8 +166,18 @@ public sealed partial class MainWindow
         var content = ElementCompositionPreview.GetElementVisual(FolderContent);
         content.StopAnimation("Scale"); content.StopAnimation("Opacity"); content.Scale = Vector3.One; content.Opacity = 1;
         FolderContent.IsHitTestVisible = true;
-        foreach (var host in folderHiddenIcons) host.Opacity = 1;
-        folderHiddenIcons.Clear(); FolderMotionLayer.Children.Clear();
+        FolderMotionLayer.Children.Clear();
+        foreach (var (host, icon) in folderMovingIcons)
+        {
+            var visual = ElementCompositionPreview.GetElementVisual(icon);
+            visual.StopAnimation("Translation");
+            visual.Properties.InsertVector3("Translation", Vector3.Zero);
+            visual.StopAnimation("Scale");
+            visual.Scale = Vector3.One;
+            host.Children.Insert(0, icon);
+            host.Opacity = 1;
+        }
+        folderMovingIcons.Clear();
         if (folderSourceTile is not null)
         {
             folderSourceTile.Opacity = 1; folderSourceTile.IsHitTestVisible = true;
