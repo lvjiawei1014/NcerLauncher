@@ -7,6 +7,7 @@
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.UI.Core.h>
+#include <winrt/Windows.UI.Input.h>
 #include <winrt/Windows.UI.h>
 #include <winrt/Windows.UI.Xaml.h>
 #include <winrt/Windows.UI.Xaml.Hosting.h>
@@ -28,6 +29,7 @@
 #include <fstream>
 #include <filesystem>
 #include <mutex>
+#include <utility>
 
 namespace xaml = winrt::Windows::UI::Xaml;
 namespace controls = xaml::Controls;
@@ -63,7 +65,9 @@ struct EntryView : std::enable_shared_from_this<EntryView> {
     controls::Button button{nullptr};
     xaml::DispatcherTimer timer{nullptr};
     foundation::IInspectable originalMargin{nullptr};
+    foundation::IInspectable pointerPressed{nullptr}, pointerReleased{nullptr};
     winrt::event_token tick{}, click{}, rightTap{};
+    LONG64 mousePressedAt = -1;
     bool changedMargin = false;
     xaml::Thickness baselineMargin{};
     winrt::fire_and_forget Validate() {
@@ -111,6 +115,11 @@ struct EntryView : std::enable_shared_from_this<EntryView> {
         if (button) {
             button.Click(click);
             button.RightTapped(rightTap);
+            if (pointerPressed) button.RemoveHandler(xaml::UIElement::PointerPressedEvent(), pointerPressed);
+            if (pointerReleased) {
+                button.RemoveHandler(xaml::UIElement::PointerReleasedEvent(), pointerReleased);
+                button.RemoveHandler(xaml::UIElement::PointerCanceledEvent(), pointerReleased);
+            }
             uint32_t index = 0;
             if (grid && grid.Children().IndexOf(button, index)) grid.Children().RemoveAt(index);
         }
@@ -124,6 +133,8 @@ struct EntryView : std::enable_shared_from_this<EntryView> {
             }
         }
         changedMargin = false;
+        mousePressedAt = -1;
+        pointerPressed = nullptr; pointerReleased = nullptr;
         originalMargin = nullptr; button = nullptr; repeater = nullptr; grid = nullptr;
     }
     void Insert(controls::Grid target) {
@@ -146,7 +157,8 @@ struct EntryView : std::enable_shared_from_this<EntryView> {
         // The default template uses separate theme brushes for hover and press.
         button.Background(xaml::Media::SolidColorBrush{winrt::Windows::UI::Colors::Transparent()});
         button.BorderThickness({0, 0, 0, 0});
-        button.CornerRadius({4, 4, 4, 4});
+        // Keep the screen's bottom-left pixel inside the button template's hit area.
+        button.CornerRadius({0, 0, 0, 0});
         button.HorizontalAlignment(xaml::HorizontalAlignment::Left);
         button.VerticalAlignment(xaml::VerticalAlignment::Stretch);
         button.UseSystemFocusVisuals(true);
@@ -159,15 +171,21 @@ struct EntryView : std::enable_shared_from_this<EntryView> {
         controls::ToolTipService::SetToolTip(button, winrt::box_value(L"打开 NcerLauncher"));
         xaml::Automation::AutomationProperties::SetName(button, L"打开 NcerLauncher");
         xaml::Automation::AutomationProperties::SetAutomationId(button, L"NcerTaskbarEntry");
-        // Use the projected Click event directly. Press mode keeps the activation
-        // timestamp on the same input message as the launcher's outside-click hook.
-        button.ClickMode(controls::ClickMode::Press);
-        click = button.Click([state = session](auto&&, auto&&) {
+        // Button handles pointer input internally. Listen to the press even when
+        // handled so the release Click carries the original mouse-down time.
+        pointerPressed = winrt::box_value(xaml::Input::PointerEventHandler([this](auto&&, xaml::Input::PointerRoutedEventArgs const& args) {
+            auto kind = args.GetCurrentPoint(button).Properties().PointerUpdateKind();
+            mousePressedAt = kind == winrt::Windows::UI::Input::PointerUpdateKind::LeftButtonPressed
+                ? static_cast<LONG64>(static_cast<DWORD>(GetMessageTime())) + 1 : -1;
+        }));
+        pointerReleased = winrt::box_value(xaml::Input::PointerEventHandler([this](auto&&, auto&&) { mousePressedAt = -1; }));
+        button.AddHandler(xaml::UIElement::PointerPressedEvent(), pointerPressed, true);
+        button.AddHandler(xaml::UIElement::PointerReleasedEvent(), pointerReleased, true);
+        button.AddHandler(xaml::UIElement::PointerCanceledEvent(), pointerReleased, true);
+        click = button.Click([this, state = session](auto&&, auto&&) {
             if (state->Stopping()) return;
             AllowSetForegroundWindow(state->hostId);
-            LONG64 pressed = GetKeyState(VK_LBUTTON) < 0
-                ? static_cast<LONG64>(static_cast<DWORD>(GetMessageTime())) + 1 : -1;
-            InterlockedExchange64(state->pressed, pressed);
+            InterlockedExchange64(state->pressed, std::exchange(mousePressedAt, -1));
             SetEvent(state->toggle);
         });
         rightTap = button.RightTapped([state = session](auto&& sender, xaml::Input::RightTappedRoutedEventArgs const& args) {

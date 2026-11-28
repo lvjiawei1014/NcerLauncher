@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.UI.Xaml;
 using NcerLauncher.Core;
@@ -6,6 +7,32 @@ using NcerLauncher.Services;
 namespace NcerLauncher;
 public sealed partial class MainWindow
 {
+    [DllImport("user32.dll")]
+    private static extern bool SetPhysicalCursorPos(int x, int y);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetPhysicalCursorPos(out Native.POINT point);
+
+    [DllImport("user32.dll")]
+    private static extern void mouse_event(uint flags, uint dx, uint dy, uint data, nuint extraInfo);
+
+    private async Task<bool> ClickTaskbarCornerAsync(Native.RECT monitor, LauncherVisibility expected)
+    {
+        if (!GetPhysicalCursorPos(out var original)) return false;
+        try
+        {
+            if (!SetPhysicalCursorPos(monitor.Left, monitor.Bottom - 1)) return false;
+            if (!GetPhysicalCursorPos(out var corner) || corner.X != monitor.Left || corner.Y != monitor.Bottom - 1) return false;
+            mouse_event(0x0002, 0, 0, 0, 0); // Left button down
+            mouse_event(0x0004, 0, 0, 0, 0); // Left button up
+            for (int i = 0; i < 20 && transition.State != expected; ++i) await Task.Delay(250);
+            // A dismissal can finish before a delayed activation arrives from Explorer.
+            if (expected == LauncherVisibility.Hidden) await Task.Delay(500);
+            return transition.State == expected;
+        }
+        finally { SetPhysicalCursorPos(original.X, original.Y); }
+    }
+
     private async Task RunTaskbarValidationAsync()
     {
         if (InteractionDataDirectory is not { } directory || !Environment.GetCommandLineArgs().Contains("--validate-taskbar")) return;
@@ -45,9 +72,17 @@ public sealed partial class MainWindow
             checks["NativeButtonOpensLauncher"] = transition.State == LauncherVisibility.Visible;
             checks["SearchFocused"] = ReferenceEquals(Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(Root.XamlRoot), SearchBox);
             var monitor = Native.MonitorFromPoint(default, 1);
-            var info = new Native.MONITORINFO { Size = (uint)System.Runtime.InteropServices.Marshal.SizeOf<Native.MONITORINFO>() };
-            Native.GetMonitorInfo(monitor, ref info);
-            checks["PrimaryMonitor"] = AppWindow.Position.X == info.Monitor.Left && AppWindow.Position.Y == info.Monitor.Top;
+            var info = new Native.MONITORINFO { Size = (uint)Marshal.SizeOf<Native.MONITORINFO>() };
+            checks["PrimaryMonitor"] = checks["NativeButtonOpensLauncher"] && Native.MonitorFromWindow(hwnd, 0) == monitor;
+            bool monitorFound = Native.GetMonitorInfo(monitor, ref info);
+            HideLauncher();
+            await transition.Completion;
+            checks["BottomLeftPixelOpensLauncher"] = checks["NativeButtonOpensLauncher"]
+                && monitorFound && await ClickTaskbarCornerAsync(info.Monitor, LauncherVisibility.Visible);
+            checks["SecondMouseClickClosesLauncher"] = checks["BottomLeftPixelOpensLauncher"]
+                && await ClickTaskbarCornerAsync(info.Monitor, LauncherVisibility.Hidden);
+            checks["ThirdMouseClickReopensLauncher"] = checks["SecondMouseClickClosesLauncher"]
+                && await ClickTaskbarCornerAsync(info.Monitor, LauncherVisibility.Visible);
             if (File.Exists(Path.Combine(directory, "native-enabled.json")))
             {
                 using var native = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(directory, "native-enabled.json")));
