@@ -1,0 +1,90 @@
+name: Build and release
+
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    outputs:
+      installer: ${{ steps.package.outputs.installer }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Validate version and build installer
+        id: package
+        shell: pwsh
+        run: |
+          $version = (dotnet msbuild NcerLauncher/NcerLauncher.csproj -nologo -getProperty:Version | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or $version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') {
+              throw 'Expected a three-part project Version.'
+          }
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$version") {
+              throw "Tag '$env:GITHUB_REF_NAME' must match project Version (v$version)."
+          }
+
+          ./scripts/Build.ps1 -Installer
+          $installer = "NcerLauncher-$version-win-x64-setup.exe"
+          $file = Get-Item -LiteralPath "artifacts/installer/$installer"
+          if ($file.PSIsContainer -or $file.Length -le 0) {
+              throw "Expected a non-empty installer: $installer"
+          }
+          "installer=$installer" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: windows-x64-installer
+          path: artifacts/installer/${{ steps.package.outputs.installer }}
+          if-no-files-found: error
+          overwrite: true
+
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: windows-x64-installer
+          path: release-assets
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INSTALLER_NAME: ${{ needs.build.outputs.installer }}
+        run: |
+          asset="release-assets/$INSTALLER_NAME"
+          if [[ ! -f "$asset" || ! -s "$asset" ]]; then
+            echo "Expected a non-empty installer: $asset" >&2
+            exit 1
+          fi
+
+          if existing=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft,assets,url); then
+            if jq -e --arg installer "$INSTALLER_NAME" '(.isDraft | not) and any(.assets[]; .name == $installer)' <<< "$existing" > /dev/null; then
+              jq -r '.url' <<< "$existing"
+              exit 0
+            fi
+            echo 'A release already exists for this tag. Review its draft status and installer before retrying.' >&2
+            exit 1
+          fi
+
+          gh release create "$GITHUB_REF_NAME" "$asset" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "$GITHUB_REF_NAME" --generate-notes

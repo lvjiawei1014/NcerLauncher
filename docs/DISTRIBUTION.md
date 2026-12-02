@@ -12,6 +12,21 @@
 
 使用 `artifacts/installer` 下的 EXE。官网正式发布前，用发布者证书签名发布文件和安装程序。安装器支持中英文，静默测试可传入 `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LANG=en` 或 `/LANG=zhcn`。可通过 `-InnoCompilerPath` 指定编译器，通过 `-OutputDirectory` 指定发布文件和安装包目录。
 
+## GitHub Actions 发布
+
+向 `master` 推送、提交面向 `master` 的 Pull Request，或在 GitHub Actions 的 **Build and release** 页面手动运行，都会在 Windows 云端运行核心测试、检查双语资源并打包。在运行详情的 **Artifacts** 下载 `windows-x64-installer`，其中包含双语 EXE 安装包。
+
+正式发布时，更新 `NcerLauncher/NcerLauncher.csproj` 的 `Version` 并将版本提交合并到 `master`。确认工作流已随发布提交进入仓库，再对该提交创建并推送对应标签。例如，发布 `0.3.6` 时运行以下命令。
+
+```powershell
+git tag -a v0.3.6 -m 'NcerLauncher 0.3.6'
+git push origin refs/tags/v0.3.6
+```
+
+标签必须与项目版本一致。构建成功后，工作流会自动生成发布说明，在 GitHub **Releases** 发布该版本并附上未签名的 `NcerLauncher-0.3.6-win-x64-setup.exe`。
+
+失败时，在 Actions 打开对应标签的运行详情并重跑失败作业。如果附件上传中断后留下草稿，先在 Releases 核对并删除该标签的未发布草稿，再重跑发布作业。已发布且包含预期安装包的 Release 会直接复用。
+
 ## 构建 MSIX
 
 需要 Visual Studio 2026 的 MSBuild、.NET 10 和 Windows SDK 的 MSIX 打包工具。实验任务栏入口只随 EXE 发布。
