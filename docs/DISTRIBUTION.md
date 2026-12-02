@@ -4,7 +4,7 @@
 
 ## 构建 EXE
 
-需要 Visual Studio C++ x64 工具链、.NET 10、Windows SDK 和 Inno Setup 6.5 或更高版本。Inno Setup 的 `Languages` 目录应包含官方 `ChineseSimplified.isl`。[Inno Setup 语言文件](https://jrsoftware.org/inno-setup/translations)
+需要 Visual Studio C++ x64 工具链、.NET 10、Windows SDK 和 Inno Setup 6.5 或更高版本。将匹配 Inno Setup 版本的 `ChineseSimplified.isl` 放入其 `Languages` 目录。[Inno Setup 语言文件](https://jrsoftware.org/inno-setup/translations)
 
 ```powershell
 .\scripts\Build.ps1 -Installer
@@ -15,6 +15,8 @@
 ## GitHub Actions 发布
 
 向 `master` 推送、提交面向 `master` 的 Pull Request，或在 GitHub Actions 的 **Build and release** 页面手动运行，都会在 Windows 云端运行核心测试、检查双语资源并打包。在运行详情的 **Artifacts** 下载 `windows-x64-installer`，其中包含双语 EXE 安装包。
+
+工作流单独安装 Inno Setup 6.7.3，并从上游同版本的源码下载简体中文语言文件。两项下载均校验 SHA-256。
 
 正式发布时，更新 `NcerLauncher/NcerLauncher.csproj` 的 `Version` 并将版本提交合并到 `master`。确认工作流已随发布提交进入仓库，再对该提交创建并推送对应标签。例如，发布 `0.3.6` 时运行以下命令。
 
