@@ -8,6 +8,17 @@ namespace NcerLauncher;
 
 public sealed partial class MainWindow
 {
+    private static TextBlock? FindSearchText(DependencyObject node, string text)
+    {
+        if (node is TextBlock label && label.Text == text) return label;
+        for (int i = 0; i < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(node); i++)
+        {
+            var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(node, i);
+            if (FindSearchText(child, text) is { } match) return match;
+        }
+        return null;
+    }
+
     private async Task RunDisplayModeValidationAsync()
     {
         if (InteractionDataDirectory is null || !Environment.GetCommandLineArgs().Contains("--validate-display-mode")) return;
@@ -47,7 +58,27 @@ public sealed partial class MainWindow
             checks["PreferenceSaved"] = new Core.StateStore(InteractionDataDirectory).Load().WindowedMode;
             SearchBox.Text = "missing-search-result";
             await Task.Delay(100);
-            checks["SearchWorks"] = EmptyState.Visibility == Visibility.Visible;
+            checks["SearchWorks"] = SearchEmpty.Visibility == Visibility.Visible && SearchList.Visibility == Visibility.Visible;
+            SearchBox.Text = "(128+64)/3";
+            await Task.Delay(100);
+            checks["CalculationDisplayed"] = SearchList.SelectedItem is Core.SearchResult { Title: "64" };
+            var calculationRow = (FrameworkElement)SearchList.ContainerFromIndex(0);
+            var title = FindSearchText(calculationRow, "64");
+            var hint = FindSearchText(calculationRow, T("SearchCopy"));
+            double Center(FrameworkElement element) => element.TransformToVisual(calculationRow)
+                .TransformPoint(new Windows.Foundation.Point(0, element.ActualHeight / 2)).Y;
+            checks["CalculationCentered"] = title is not null && hint is not null &&
+                Math.Abs(Center(title) - calculationRow.ActualHeight / 2) <= 1 &&
+                Math.Abs(Center(title) - Center(hint)) <= 1;
+            SearchBox.Text = "setting:";
+            await Task.Delay(120);
+            var environmentRow = SearchList.Items.Cast<Core.SearchResult>().Single(r => r.Id == "Environment");
+            var environmentContainer = SearchList.ContainerFromItem(environmentRow);
+            SearchBox.Text = "PATH";
+            await Task.Delay(100);
+            checks["EnvironmentResult"] = SearchList.SelectedItem is Core.SearchResult { Id: "Environment", IconId: null };
+            checks["RetainsSettingContainer"] = environmentContainer is not null &&
+                ReferenceEquals(environmentContainer, SearchList.ContainerFromIndex(0));
             SearchBox.Text = "";
             SetWindowedMode(false);
             await Task.Delay(300);

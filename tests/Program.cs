@@ -6,6 +6,7 @@ using System.Text.Json;
 
 int passed = 0;
 void Check(bool condition, string description) { if (!condition) throw new Exception(description); Console.WriteLine("PASS " + description); passed++; }
+await UnifiedSearchTests.Run(Check);
 DirectoryTests.Run(Check);
 ActivationTests.Run(Check);
 LanguageTests.Run(Check);

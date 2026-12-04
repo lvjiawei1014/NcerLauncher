@@ -2,7 +2,7 @@ using TinyPinyin;
 
 namespace NcerLauncher.Core;
 
-public sealed record AppSearchResult(AppEntry App, string FolderPath);
+public sealed record AppSearchResult(AppEntry App, string FolderPath, int Rank = 0);
 
 public sealed class SearchService
 {
@@ -24,8 +24,7 @@ public sealed class SearchService
             return (a, name.ToLowerInvariant(), string.Concat(syllables), string.Concat(syllables.Select(s => s.Length > 0 ? s[..1] : "")));
         }).ToList();
     }
-    public IReadOnlyList<AppSearchResult> SearchWithPaths(string query) => Search(query).Select(a => new AppSearchResult(a, paths.GetValueOrDefault(a.Id, ""))).ToList();
-    public IReadOnlyList<AppEntry> Search(string query)
+    public IReadOnlyList<AppSearchResult> SearchWithPaths(string query)
     {
         query = query.Trim().ToLowerInvariant();
         if (query.Length == 0) return [];
@@ -34,6 +33,7 @@ public sealed class SearchService
                 : e.Name.Contains(query) ? 2
                 : e.Pinyin.Contains(query) || e.Initials.Contains(query) ? 3
                 : e.App.SearchKeywords.Any(keyword => keyword.Contains(query, StringComparison.OrdinalIgnoreCase)) ? 4 : 99))
-            .Where(e => e.Rank < 99).OrderBy(e => e.Rank).ThenByDescending(e => pinned(e.App.Id)).ThenByDescending(e => score(e.App.Id)).ThenByDescending(e => recent(e.App.Id)).ThenBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase).Select(e => e.App).ToList();
+            .Where(e => e.Rank < 99).OrderBy(e => e.Rank).ThenByDescending(e => pinned(e.App.Id)).ThenByDescending(e => score(e.App.Id)).ThenByDescending(e => recent(e.App.Id)).ThenBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase).Select(e => new AppSearchResult(e.App, paths.GetValueOrDefault(e.App.Id, ""), e.Rank)).ToList();
     }
+    public IReadOnlyList<AppEntry> Search(string query) => SearchWithPaths(query).Select(r => r.App).ToList();
 }

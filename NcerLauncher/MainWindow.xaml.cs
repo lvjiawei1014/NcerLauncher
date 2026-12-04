@@ -49,6 +49,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        InitializeSearch();
         ApplyLocalizedText();
         Root.PreviewKeyDown += (_, _) => ++contextRequestVersion;
         Root.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => ++contextRequestVersion), true);
@@ -83,8 +84,8 @@ public sealed partial class MainWindow : Window
         shell.Refresh += async () => await VM.RefreshAsync(); shell.Exit += ExitApp;
         shell.DisplayChanged += () => DispatcherQueue.TryEnqueue(() => { Native.SuppressFullscreenClassification(hwnd); wallpaperChecked = DateTime.MinValue; if (Native.IsWindowVisible(hwnd)) { PositionWindow(); RefreshWallpaper(true); } });
         ApplyHotkey();
-        VM.Changed += () => { EndDrag(false); if (!animateReflow) FinishFolderForResize(); visualRevision++; if (loaded) Render(); };
-        VM.PropertyChanged += (_, _) => { StatusText.Text = VM.Status; if (loaded) EmptyState.Visibility = tiles.Count == 0 && !VM.IsRefreshing ? Visibility.Visible : Visibility.Collapsed; };
+        VM.Changed += () => { EndDrag(false); if (!animateReflow) FinishFolderForResize(); visualRevision++; if (loaded) { if (Searching && !hiding) UpdateQuery(); Render(); } };
+        VM.PropertyChanged += (_, _) => { StatusText.Text = VM.Status; if (loaded && !Searching) EmptyState.Visibility = tiles.Count == 0 && !VM.IsRefreshing ? Visibility.Visible : Visibility.Collapsed; };
         Root.Loaded += async (_, _) =>
         {
             loaded = true; ApplyAppearance(); CenterSearchContent(); Render(); rootReady.TrySetResult();
@@ -187,6 +188,7 @@ public sealed partial class MainWindow : Window
 #if !MSIX
         lastVisibleInterval = (openedAt, unchecked((uint)Environment.TickCount));
 #endif
+        _ = search.QueryAsync("");
         outsideClicks.Dispose();
         CloseGuidance();
         EndDrag(false);
@@ -200,6 +202,7 @@ public sealed partial class MainWindow : Window
     public void ExitApp()
     {
         outsideClicks.Dispose();
+        _ = search.QueryAsync("");
         activationServer?.Dispose();
 #if !MSIX
         taskbarEntry?.Dispose();
@@ -266,24 +269,32 @@ public sealed partial class MainWindow : Window
         if (renderKey == key) return;
         renderKey = key;
         renderRebuildCount++;
+        SearchList.Visibility = Searching ? Visibility.Visible : Visibility.Collapsed;
+        AppScroll.Visibility = Searching ? Visibility.Collapsed : Visibility.Visible;
+        SearchEmpty.Visibility = Searching && search.Results.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (Searching)
+        {
+            Surface.ContextFlyout = null;
+            Pages.Visibility = EmptyState.Visibility = Visibility.Collapsed;
+            return;
+        }
         Surface.ContextFlyout = BuildDirectoryMenu(null);
         AppGrid.Width = Math.Min(1200, Math.Max(1, Root.ActualWidth - (WindowedMode ? 40 : 96)));
         AppGrid.HorizontalAlignment = HorizontalAlignment.Center;
-        var all = Searching ? VM.Search.SearchWithPaths(SearchBox.Text).Select(a => a.App.Id).ToList() : VM.VisibleOrder.ToList();
+        var all = VM.VisibleOrder.ToList();
         int capacity = columns * rows;
         int count = Math.Max(1, (all.Count + capacity - 1) / capacity);
         page = Math.Clamp(page, 0, count - 1);
-        var displayed = Searching ? all : all.Skip(page * capacity).Take(capacity).ToList();
+        var displayed = all.Skip(page * capacity).Take(capacity).ToList();
         AppGrid.RowDefinitions.Clear(); AppGrid.ColumnDefinitions.Clear();
         for (int i = 0; i < columns; i++) AppGrid.ColumnDefinitions.Add(new ColumnDefinition());
-        int displayRows = Searching ? Math.Max(1, (displayed.Count + columns - 1) / columns) : rows;
-        for (int i = 0; i < displayRows; i++) AppGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(MainRowHeight) });
+        for (int i = 0; i < rows; i++) AppGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(MainRowHeight) });
         ReconcileTiles(AppGrid, displayed, columns, false, animateReflow);
         tiles = AppGrid.Children.OfType<Button>().OrderBy(Grid.GetRow).ThenBy(Grid.GetColumn).ToList();
-        AppScroll.VerticalScrollBarVisibility = Searching ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
-        AppScroll.VerticalScrollMode = Searching ? ScrollMode.Enabled : ScrollMode.Disabled;
+        AppScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
+        AppScroll.VerticalScrollMode = ScrollMode.Disabled;
         EmptyState.Visibility = displayed.Count == 0 && !VM.IsRefreshing ? Visibility.Visible : Visibility.Collapsed;
-        Pages.Children.Clear(); Pages.Visibility = Searching ? Visibility.Collapsed : Visibility.Visible;
+        Pages.Children.Clear(); Pages.Visibility = Visibility.Visible;
         for (int i = 0; i < count; i++)
         {
             int target = i;
@@ -303,7 +314,6 @@ public sealed partial class MainWindow : Window
         panel.Children.Add(iconHost);
         var text = new TextBlock { Text = VM.Name(id), FontSize = VM.State.NameFontSize, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis, Width = WindowedMode ? 100 : 120, Height = NameHeight };
         panel.Children.Add(text);
-        if (Searching) { var name = VM.FolderName(id); var path = new TextBlock { Text = name, FontSize = 11, Opacity = .6, TextAlignment = TextAlignment.Center, MaxWidth = 120, Height = 16, TextTrimming = TextTrimming.CharacterEllipsis }; ToolTipService.SetToolTip(path, name); panel.Children.Add(path); }
         var button = new Button { Content = panel, Tag = id, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Width = WindowedMode ? 116 : 140, Padding = new Thickness(WindowedMode ? 4 : 7), Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(14) };
         string accessibleName = VM.State.Pins.ContainsKey(id) ? TF("PinnedName", VM.Name(id)) : VM.Name(id);
         ToolTipService.SetToolTip(button, accessibleName); AutomationProperties.SetName(button, accessibleName);
@@ -493,10 +503,9 @@ public sealed partial class MainWindow : Window
     private void ChangePage(int delta) { if (Searching) return; int old = page; page = Math.Clamp(page + delta, 0, Math.Max(0, (VM.VisibleOrder.Count() - 1) / (columns * rows))); if (page != old) { selection = 0; Render(); Animate(AppGrid, 220, true, true); } }
     private void Wheel(object sender, PointerRoutedEventArgs e) { if (Searching || folderId is not null || dragId is not null) return; long now = Environment.TickCount64; if (now - lastWheel > 260) { lastWheel = now; var p = e.GetCurrentPoint(Root); ChangePage(p.Properties.IsHorizontalMouseWheel ? (p.Properties.MouseWheelDelta > 0 ? 1 : -1) : (p.Properties.MouseWheelDelta < 0 ? 1 : -1)); } e.Handled = true; }
     private void Root_SizeChanged(object sender, SizeChangedEventArgs e) { EndDrag(false); FinishFolderForResize(); int c = Math.Clamp((int)((e.NewSize.Width - 64) / 150), 3, 7), r = Math.Clamp((int)((e.NewSize.Height - 200) / 125), 2, 5); columns = c; rows = r; SizeFolderPanel(); Render(); }
-    private void Search_TextChanged(object sender, TextChangedEventArgs e) { if (Searching) { if (VM.Guidance.MarkUsed("search")) VM.SaveGuidance(); } NoteGuidanceActivity(); EndDrag(false); page = 0; selection = 0; Render(); }
+    private void Search_TextChanged(object sender, TextChangedEventArgs e) { if (Searching) { if (VM.Guidance.MarkUsed("search")) VM.SaveGuidance(); } NoteGuidanceActivity(); EndDrag(false); page = 0; selection = 0; UpdateQuery(); Render(); }
     private void Search_CompositionStarted(TextBox sender, TextCompositionStartedEventArgs args) => composing = true;
     private void Search_CompositionEnded(TextBox sender, TextCompositionEndedEventArgs args) { composing = false; compositionEndedAt = Environment.TickCount64; }
-    private void Search_KeyDown(object sender, KeyRoutedEventArgs e) { if (composing || Environment.TickCount64 - compositionEndedAt < 100) return; if (e.Key == VirtualKey.Enter && Searching && tiles.Count > 0) { ActivateTile((string)tiles[Math.Clamp(selection, 0, tiles.Count - 1)].Tag); e.Handled = true; } }
     private void Root_KeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (dragId is not null || pressedTile is not null) { if (e.Key == VirtualKey.Escape) EndDrag(); e.Handled = true; return; }
@@ -504,7 +513,7 @@ public sealed partial class MainWindow : Window
         if (editingFolderTitle) { if (e.Key == VirtualKey.Escape) { EndFolderTitleEdit(false); e.Handled = true; } return; }
         if (e.Key == VirtualKey.Escape) { if (dragId is not null) EndDrag(); else if (Searching) SearchBox.Text = ""; else if (folderId is not null) BackFolder(); else HideLauncher(); e.Handled = true; }
         else if (e.Key is VirtualKey.PageDown or VirtualKey.PageUp && folderId is null) { ChangePage(e.Key == VirtualKey.PageDown ? 1 : -1); e.Handled = true; }
-        else if (folderId is null && e.Key is VirtualKey.Down or VirtualKey.Up or VirtualKey.Left or VirtualKey.Right)
+        else if (!Searching && folderId is null && e.Key is VirtualKey.Down or VirtualKey.Up or VirtualKey.Left or VirtualKey.Right)
         {
             if (ReferenceEquals(FocusManager.GetFocusedElement(Root.XamlRoot), SearchBox) && e.Key is VirtualKey.Left or VirtualKey.Right) return;
             if (tiles.Count == 0) return;
@@ -519,7 +528,7 @@ public sealed partial class MainWindow : Window
     {
         if (Environment.TickCount64 < suppressClickUntil || dragId is not null) return;
         for (var element = e.OriginalSource as DependencyObject; element is not null && !ReferenceEquals(element, Root); element = VisualTreeHelper.GetParent(element))
-            if (element is Button or TextBox or ScrollBar) return;
+            if (element is Button or TextBox or ScrollBar or ListViewItem) return;
         HideLauncher();
     }
     private void FolderOutside_Tapped(object sender, TappedRoutedEventArgs e)

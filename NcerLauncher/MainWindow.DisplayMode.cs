@@ -7,7 +7,7 @@ namespace NcerLauncher;
 public sealed partial class MainWindow
 {
     private bool WindowedMode => VM.State.WindowedMode;
-    private double MinimumTileHeight => Math.Max(WindowedMode ? 112 : 140, VM.State.IconSize + NameHeight + (WindowedMode ? 12 : 22) + (Searching ? 16 : 0));
+    private double MinimumTileHeight => Math.Max(WindowedMode ? 112 : 140, VM.State.IconSize + NameHeight + (WindowedMode ? 12 : 22));
     private double LayoutChromeHeight => WindowedMode ? 144 : 210;
 
     public void SetWindowedMode(bool windowed)

@@ -47,7 +47,7 @@ public sealed partial class MainWindow
     private static bool Inside(Rect rect, Point p) => p.X >= rect.Left && p.X <= rect.Right && p.Y >= rect.Top && p.Y <= rect.Bottom;
     private static double Distance(Point a, Point b) => Math.Sqrt(Math.Pow(a.X - b.X, 2) + Math.Pow(a.Y - b.Y, 2));
     private bool Pinned(string id) => VM.State.Pins.ContainsKey(id);
-    private string TileSignature(string id) => $"{WindowedMode}|{VM.Name(id)}|{VM.State.IconSize}|{VM.State.NameFontSize}|{VM.State.ShowIconBackground}|{Pinned(id)}|{Searching}|{Root.ActualTheme}|{VM.Find(id)?.IconKey}|{VM.Layout.Parent(id)}|{string.Join(',', VM.Folder(id) is null ? [] : VM.OrderedChildren(id).Take(9))}";
+    private string TileSignature(string id) => $"{WindowedMode}|{VM.Name(id)}|{VM.State.IconSize}|{VM.State.NameFontSize}|{VM.State.ShowIconBackground}|{Pinned(id)}|{Root.ActualTheme}|{VM.Find(id)?.IconKey}|{VM.Layout.Parent(id)}|{string.Join(',', VM.Folder(id) is null ? [] : VM.OrderedChildren(id).Take(9))}";
 
     private Dictionary<string, Button> folderTiles = [];
 
