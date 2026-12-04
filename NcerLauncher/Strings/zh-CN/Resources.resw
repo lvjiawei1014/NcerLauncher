@@ -433,7 +433,7 @@
     <value>主屏任务栏入口（实验性）</value>
   </data>
   <data name="TaskbarEntryHelp" xml:space="preserve">
-    <value>在主屏任务栏最左侧添加按钮，点击打开启动器。仅支持已验证版本的 Windows 原生底部任务栏。</value>
+    <value>在 Windows 11 主屏的原生底部任务栏最左侧添加按钮，点击打开启动器。</value>
   </data>
   <data name="TaskbarExited" xml:space="preserve">
     <value>故障：任务栏扩展已退出</value>
@@ -442,7 +442,7 @@
     <value>故障：</value>
   </data>
   <data name="TaskbarIncompatible" xml:space="preserve">
-    <value>不兼容：仅支持已验证版本的原生底部任务栏</value>
+    <value>不兼容：需要 Windows 11 的原生底部任务栏</value>
   </data>
   <data name="TaskbarMissing" xml:space="preserve">
     <value>不可用：缺少任务栏扩展组件</value>

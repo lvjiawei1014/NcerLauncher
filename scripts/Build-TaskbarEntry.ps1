@@ -16,7 +16,7 @@ $newestSource = ($sources | Get-Item | Sort-Object LastWriteTimeUtc -Descending 
 $outputs = @("$OutputDirectory/NcerTaskbarEntry.dll", "$OutputDirectory/NcerTaskbarHost.exe")
 if (@($outputs | Where-Object { !(Test-Path -LiteralPath $_) -or (Get-Item -LiteralPath $_).LastWriteTimeUtc -lt $newestSource }).Count -eq 0) { return }
 $includes = @("/I$($msvc.FullName)/include") + @('ucrt', 'shared', 'um', 'winrt', 'cppwinrt' | ForEach-Object { "/I$($sdk.FullName)/$_" })
-$libs = @("/LIBPATH:$($msvc.FullName)/lib/x64", "/LIBPATH:$sdkRoot/Lib/$($sdk.Name)/um/x64", "/LIBPATH:$sdkRoot/Lib/$($sdk.Name)/ucrt/x64", 'ole32.lib', 'oleaut32.lib', 'runtimeobject.lib', 'user32.lib', 'advapi32.lib', 'version.lib')
+$libs = @("/LIBPATH:$($msvc.FullName)/lib/x64", "/LIBPATH:$sdkRoot/Lib/$($sdk.Name)/um/x64", "/LIBPATH:$sdkRoot/Lib/$($sdk.Name)/ucrt/x64", 'ole32.lib', 'oleaut32.lib', 'runtimeobject.lib', 'user32.lib', 'advapi32.lib')
 $compiler = "$($msvc.FullName)/bin/Hostx64/x64/cl.exe"
 Push-Location $OutputDirectory
 try {

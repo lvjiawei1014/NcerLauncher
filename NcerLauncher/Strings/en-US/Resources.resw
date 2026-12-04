@@ -433,7 +433,7 @@
     <value>Primary taskbar button (experimental)</value>
   </data>
   <data name="TaskbarEntryHelp" xml:space="preserve">
-    <value>Adds a launcher button at the left of the primary taskbar. Available on verified versions of the standard Windows bottom taskbar.</value>
+    <value>Adds a launcher button at the left of the standard Windows 11 bottom taskbar on the primary display.</value>
   </data>
   <data name="TaskbarExited" xml:space="preserve">
     <value>The taskbar extension exited.</value>
@@ -442,7 +442,7 @@
     <value>Couldn’t start the taskbar button.</value>
   </data>
   <data name="TaskbarIncompatible" xml:space="preserve">
-    <value>Incompatible: requires a verified version of the standard Windows bottom taskbar</value>
+    <value>Incompatible: requires the standard Windows 11 bottom taskbar</value>
   </data>
   <data name="TaskbarMissing" xml:space="preserve">
     <value>Unavailable: missing taskbar components</value>

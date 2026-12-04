@@ -32,6 +32,7 @@ internal sealed class TaskbarEntryService : IDisposable
         await StopAsync();
         if (current != generation) return;
         if (!enabled) { SetStatus("TaskbarDisabled"); return; }
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000)) { SetStatus("TaskbarIncompatible"); return; }
         try
         {
             string directory = Path.Combine(AppContext.BaseDirectory, "TaskbarEntry");

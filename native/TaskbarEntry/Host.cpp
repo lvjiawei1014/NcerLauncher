@@ -1,6 +1,5 @@
 #include "Entry.h"
 #include <xamlom.h>
-#include <tlhelp32.h>
 #include <sddl.h>
 #include <filesystem>
 #include <iostream>
@@ -11,21 +10,6 @@ struct Handle {
     ~Handle() { if (value && value != INVALID_HANDLE_VALUE) CloseHandle(value); }
     operator HANDLE() const { return value; }
 };
-static std::wstring TaskbarVersion(DWORD pid) {
-    Handle snapshot{CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid)};
-    MODULEENTRY32W entry{sizeof(entry)};
-    if (snapshot.value == INVALID_HANDLE_VALUE || !Module32FirstW(snapshot, &entry)) return L"";
-    do {
-        if (_wcsicmp(entry.szModule, L"Taskbar.View.dll")) continue;
-        DWORD size = GetFileVersionInfoSizeW(entry.szExePath, nullptr);
-        std::vector<BYTE> data(size);
-        if (!size || !GetFileVersionInfoW(entry.szExePath, 0, size, data.data())) return L"";
-        VS_FIXEDFILEINFO* info = nullptr; UINT length = 0;
-        if (!VerQueryValueW(data.data(), L"\\", reinterpret_cast<void**>(&info), &length) || length < sizeof(*info)) return L"";
-        return std::to_wstring(HIWORD(info->dwFileVersionMS)) + L"." + std::to_wstring(LOWORD(info->dwFileVersionMS)) + L"." + std::to_wstring(HIWORD(info->dwFileVersionLS)) + L"." + std::to_wstring(LOWORD(info->dwFileVersionLS));
-    } while (Module32NextW(snapshot, &entry));
-    return L"";
-}
 static bool Send(std::wstring const& pipe, char command, ULONGLONG pressed) {
     Handle connection{CreateFileW((L"\\\\.\\pipe\\" + pipe).c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr)};
     if (connection.value == INVALID_HANDLE_VALUE) return false;
@@ -113,6 +97,8 @@ int wmain(int argc, wchar_t** argv) try {
         }
         HWND taskbar = FindWindowW(L"Shell_TrayWnd", nullptr);
         DWORD pid{}; GetWindowThreadProcessId(taskbar, &pid);
+        DWORD shellPid{}; GetWindowThreadProcessId(GetShellWindow(), &shellPid);
+        if (pid != shellPid) pid = 0;
         if (pid && !IsPrimaryBottomTaskbar(taskbar)) { std::wcout << L"STATE Incompatible\n" << std::flush; break; }
         if (!pid && active) { active = false; deadline = GetTickCount64() + 15000; std::wcout << L"STATE Starting\n" << std::flush; }
         if (pid && pid != attachedPid) {
@@ -125,7 +111,6 @@ int wmain(int argc, wchar_t** argv) try {
                 ResetEvent(ready); ResetEvent(removed); ResetEvent(fault);
                 std::wcout << L"STATE Starting\n" << std::flush;
             }
-            if (!IsPrimaryBottomTaskbar(taskbar) || TaskbarVersion(pid) != L"2609.12001.100.0") { std::wcout << L"STATE Incompatible\n" << std::flush; break; }
             HRESULT hr = initialize(L"VisualDiagConnection1", pid, nullptr, argv[3], TaskbarEntryClsid, config.c_str());
             std::wcout << L"DIAGNOSTIC Attach 0x" << std::hex << static_cast<unsigned long>(hr) << std::dec << L"\n" << std::flush;
             if (FAILED(hr)) { std::wcout << L"STATE Fault\n" << std::flush; break; }
