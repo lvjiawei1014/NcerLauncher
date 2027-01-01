@@ -91,6 +91,36 @@ public sealed partial class MainWindow
         else { host.Content = null; host.Visibility = Visibility.Collapsed; }
     }
 
+    private void SearchContextRequested(UIElement sender, ContextRequestedEventArgs args)
+    {
+        var source = args.OriginalSource as DependencyObject;
+        while (source is not null && source != SearchList && source is not ListViewItem)
+            source = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(source);
+        if (source is not ListViewItem { Content: SearchResult row } item ||
+            CurrentResult(row) is not { Actionable: true } result) return;
+
+        SearchList.SelectedItem = row;
+        if (result.Source == "app")
+        {
+            ShowAppMenu(item, result.Id, args);
+            return;
+        }
+
+        args.Handled = true;
+        var menu = new MenuFlyout();
+        bool copy = result.Source == "calculator";
+        var action = new MenuFlyoutItem
+        {
+            Text = T(copy ? "SearchCopyResult" : "Open"),
+            Icon = new SymbolIcon(copy ? Symbol.Copy : Symbol.OpenWith)
+        };
+        action.Click += (_, _) => ActivateResult(result);
+        menu.Items.Add(action);
+        StyleMenu(menu);
+        if (args.TryGetPosition(item, out var point)) menu.ShowAt(item, point);
+        else menu.ShowAt(item);
+    }
+
     private void SearchItemClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is SearchResult row && CurrentResult(row) is { } result) ActivateResult(result);

@@ -2,7 +2,10 @@ namespace NcerLauncher.Core;
 
 public sealed class SettingsSearch(Func<string,string> localize, Func<string,Task<bool>> open) : ISearchProvider
 {
-    private sealed record Entry(string Key, string Target, string[] Names, string[] Exact);
+    private sealed record Entry(string Key, string Target, string[] Names, string[] Exact)
+    {
+        public SearchName[] Index { get; } = Names.Select(name => new SearchName(name)).ToArray();
+    }
     private static readonly Entry[] entries =
     [
         new("Environment", "environment", ["编辑环境变量","环境变量","编辑系统环境变量","Edit environment variables","Environment variables"], ["PATH","env"]),
@@ -18,12 +21,11 @@ public sealed class SettingsSearch(Func<string,string> localize, Func<string,Tas
     public Task<IReadOnlyList<SearchResult>> SearchAsync(SearchQuery query, CancellationToken token)
     {
         var results = new List<SearchResult>();
+        var text = query.Text.ToLowerInvariant();
         foreach (var entry in entries)
         {
             var rank = entry.Exact.Contains(query.Text, StringComparer.OrdinalIgnoreCase) ? 0 :
-                entry.Names.Min(n => n.Equals(query.Text, StringComparison.OrdinalIgnoreCase) ? 0 :
-                    n.StartsWith(query.Text, StringComparison.OrdinalIgnoreCase) ? 1 :
-                    n.Contains(query.Text, StringComparison.OrdinalIgnoreCase) ? 2 : 99);
+                entry.Index.Min(name => name.Rank(text));
             if (rank < 99) results.Add(new(Id, entry.Key, localize("Search" + entry.Key), localize("SearchWindows"), rank));
         }
         return Task.FromResult<IReadOnlyList<SearchResult>>(results);

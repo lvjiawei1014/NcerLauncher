@@ -529,4 +529,5 @@
   <data name="SearchPrompt" xml:space="preserve"><value>Search apps, settings, or calculate</value></data>
   <data name="SearchOpenFailed" xml:space="preserve"><value>Windows could not open this setting.</value></data>
   <data name="SearchEnvironmentFallback" xml:space="preserve"><value>Choose Environment Variables on the Advanced tab.</value></data>
+  <data name="SearchCopyResult" xml:space="preserve"><value>Copy result</value></data>
 </root>

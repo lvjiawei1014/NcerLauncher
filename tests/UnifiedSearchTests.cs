@@ -26,6 +26,12 @@ internal static class UnifiedSearchTests
             await search.QueryAsync(input);
             check(search.Results.All(r => r.Source != "calculator"), "Plain text " + input);
         }
+        foreach (var (query, key) in new[] { ("huanjingbianliang", "Environment"), ("setting:HJBL", "Environment"),
+            ("xssz", "Display"), ("shengyin", "Sound"), ("wldl", "Proxy"), ("mryy", "DefaultApps"), ("xtgx", "Update") })
+        {
+            await search.QueryAsync(query);
+            check(search.Results.Any(row => row.Source == "setting" && row.Id == key), "Setting pinyin " + query);
+        }
         await search.QueryAsync("PATH");
         await search.ActivateAsync(search.Selected!);
         check(opened == "environment", "PATH activates environment settings");

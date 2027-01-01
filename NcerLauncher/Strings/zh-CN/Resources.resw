@@ -529,4 +529,5 @@
   <data name="SearchPrompt" xml:space="preserve"><value>搜索应用、设置或输入算式</value></data>
   <data name="SearchOpenFailed" xml:space="preserve"><value>Windows 无法打开此设置。</value></data>
   <data name="SearchEnvironmentFallback" xml:space="preserve"><value>请在“高级”选项卡中选择“环境变量”。</value></data>
+  <data name="SearchCopyResult" xml:space="preserve"><value>复制结果</value></data>
 </root>

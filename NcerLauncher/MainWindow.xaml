@@ -27,7 +27,7 @@
     <Grid x:Name="AppGrid" MaxWidth="1200" HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
    </ScrollViewer>
    <ListView x:Name="SearchList" Grid.Row="1" MaxWidth="680" Visibility="Collapsed"
-      IsItemClickEnabled="True" ItemClick="SearchItemClick" SelectionMode="Single"
+      IsItemClickEnabled="True" ItemClick="SearchItemClick" ContextRequested="SearchContextRequested" SelectionMode="Single"
       SelectionChanged="SearchSelectionChanged" IsTabStop="False">
     <ListView.ItemContainerTransitions><TransitionCollection>
      <AddDeleteThemeTransition/>

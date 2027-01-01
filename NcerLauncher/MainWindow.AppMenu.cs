@@ -10,9 +10,15 @@ public sealed partial class MainWindow
 {
     private int contextRequestVersion;
 
-    private async void TileContextRequested(Microsoft.UI.Xaml.UIElement sender, Microsoft.UI.Xaml.Input.ContextRequestedEventArgs args)
+    private void TileContextRequested(Microsoft.UI.Xaml.UIElement sender, Microsoft.UI.Xaml.Input.ContextRequestedEventArgs args)
     {
         if (sender is not Button { Tag: string id } tile) return;
+        ShowAppMenu(tile, id, args);
+    }
+
+    private async void ShowAppMenu(Microsoft.UI.Xaml.FrameworkElement tile, string id,
+        Microsoft.UI.Xaml.Input.ContextRequestedEventArgs args)
+    {
         args.Handled = true;
         if (dragId is not null) return;
 
@@ -27,6 +33,7 @@ public sealed partial class MainWindow
         }
 
         if (request != contextRequestVersion || !tile.IsLoaded || folder != folderId || dragId is not null) return;
+        if (tile is ListViewItem row && (row.Content is not SearchResult { Source: "app" } result || result.Id != id)) return;
         var menu = BuildMenu(id, entries);
         if (positioned) menu.ShowAt(tile, position);
         else menu.ShowAt(tile);
